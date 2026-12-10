@@ -27,10 +27,24 @@ pub enum ColorMode {
 impl ColorMode {
     /// Whether this mode enables color on the current stderr.
     pub fn use_color(self) -> bool {
+        self.use_color_on_stderr()
+    }
+
+    /// Whether this mode enables color on the current stderr.
+    pub fn use_color_on_stderr(self) -> bool {
+        self.use_color_on(std::io::stderr().is_terminal())
+    }
+
+    /// Whether this mode enables color on the current stdout.
+    pub fn use_color_on_stdout(self) -> bool {
+        self.use_color_on(std::io::stdout().is_terminal())
+    }
+
+    fn use_color_on(self, terminal: bool) -> bool {
         match self {
             ColorMode::Always => true,
             ColorMode::Never => false,
-            ColorMode::Auto => env::var_os("NO_COLOR").is_none() && std::io::stderr().is_terminal(),
+            ColorMode::Auto => env::var_os("NO_COLOR").is_none() && terminal,
         }
     }
 }

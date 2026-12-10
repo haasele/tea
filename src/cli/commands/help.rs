@@ -4,17 +4,71 @@ use std::env;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
-use crate::cli::args::{apply_verbosity, Verbosity};
-use crate::cli::{usage_text, CliError, CliResult};
+use crate::cli::args::{apply_verbosity, parse_color_value, GlobalOptions, Verbosity};
+use crate::cli::diag::ColorMode;
+use crate::cli::help;
+use crate::cli::{CliError, CliResult};
 
-pub(crate) fn cmd_help(args: &[OsString]) -> CliResult {
-    if let Some(extra) = args.first() {
-        return Err(CliError::usage(format!(
-            "tea: help: unexpected argument '{}'",
-            extra.to_string_lossy()
-        )));
+/// `tea help [<command> | --all] [--color=<WHEN>]`.
+pub(crate) fn cmd_help(args: &[OsString], global: GlobalOptions) -> CliResult {
+    let mut color = global.color;
+    let mut all = false;
+    let mut topic: Option<String> = None;
+    let mut index = 0;
+
+    while index < args.len() {
+        let text = args[index].to_string_lossy();
+        index += 1;
+        match text.as_ref() {
+            "--all" => all = true,
+            "-h" | "--help" => {}
+            "--no-color" => color = ColorMode::Never,
+            "--color" => {
+                let value = args.get(index).ok_or_else(|| {
+                    CliError::usage(
+                        "tea: help: option '--color' requires a value (auto, always or never)",
+                    )
+                })?;
+                color = parse_color_value(&value.to_string_lossy())?;
+                index += 1;
+            }
+            other => {
+                if let Some(value) = other.strip_prefix("--color=") {
+                    color = parse_color_value(value)?;
+                } else if other.starts_with('-') && other != "-" {
+                    return Err(CliError::usage(format!(
+                        "tea: help: unsupported option '{other}'"
+                    )));
+                } else if topic.is_some() {
+                    return Err(CliError::usage(format!(
+                        "tea: help: unexpected argument '{other}'"
+                    )));
+                } else {
+                    topic = Some(other.to_string());
+                }
+            }
+        }
     }
-    print!("{}", usage_text());
+
+    let width = help::terminal_width();
+    let colored = color.use_color_on_stdout();
+
+    if all {
+        print!("{}", help::render_all(colored, width));
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let Some(topic) = topic else {
+        print!("{}", help::render_overview(colored, width));
+        return Ok(ExitCode::SUCCESS);
+    };
+
+    let Some(command) = help::find_command(&topic) else {
+        return Err(CliError::usage(format!(
+            "tea: help: unknown command '{topic}'"
+        )));
+    };
+    print!("{}", help::render_command(command, colored, width));
     Ok(ExitCode::SUCCESS)
 }
 

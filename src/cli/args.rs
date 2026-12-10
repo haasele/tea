@@ -26,21 +26,70 @@ impl Verbosity {
     }
 }
 
-/// Consume leading global `--verbose`/`--quiet` flags.
-pub(crate) fn parse_global(args: &[OsString]) -> Result<(Verbosity, Vec<OsString>), CliError> {
-    let mut verbosity = Verbosity::Normal;
+/// Options accepted before the command name (or its first path).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct GlobalOptions {
+    pub(crate) verbosity: Verbosity,
+    pub(crate) color: diag::ColorMode,
+}
+
+impl Default for GlobalOptions {
+    fn default() -> GlobalOptions {
+        GlobalOptions {
+            verbosity: Verbosity::Normal,
+            color: diag::ColorMode::Auto,
+        }
+    }
+}
+
+/// Consume leading global `--verbose`, `--quiet`, `--color` and `--no-color`
+/// flags.
+pub(crate) fn parse_global(args: &[OsString]) -> Result<(GlobalOptions, Vec<OsString>), CliError> {
+    let mut options = GlobalOptions::default();
     let mut index = 0;
     while index < args.len() {
         let text = args[index].to_string_lossy();
-        match apply_verbosity(text.as_ref(), &mut verbosity, "tea") {
-            Some(result) => {
-                result?;
+        if let Some(result) = apply_verbosity(text.as_ref(), &mut options.verbosity, "tea") {
+            result?;
+            index += 1;
+            continue;
+        }
+        match text.as_ref() {
+            "--no-color" => {
+                options.color = diag::ColorMode::Never;
                 index += 1;
             }
-            None => break,
+            "--color" => {
+                let value = args.get(index + 1).ok_or_else(|| {
+                    CliError::usage(
+                        "tea: option '--color' requires a value (auto, always or never)",
+                    )
+                })?;
+                options.color = parse_color_value(&value.to_string_lossy())?;
+                index += 2;
+            }
+            other => {
+                let Some(value) = other.strip_prefix("--color=") else {
+                    break;
+                };
+                options.color = parse_color_value(value)?;
+                index += 1;
+            }
         }
     }
-    Ok((verbosity, args[index..].to_vec()))
+    Ok((options, args[index..].to_vec()))
+}
+
+/// Parse the value of `--color`.
+pub(crate) fn parse_color_value(value: &str) -> Result<diag::ColorMode, CliError> {
+    match value {
+        "auto" => Ok(diag::ColorMode::Auto),
+        "always" => Ok(diag::ColorMode::Always),
+        "never" => Ok(diag::ColorMode::Never),
+        invalid => Err(CliError::usage(format!(
+            "tea: invalid value for '--color': '{invalid}' (expected auto, always or never)"
+        ))),
+    }
 }
 
 /// Applies a `--verbose`/`--quiet` flag and reports whether it was one.

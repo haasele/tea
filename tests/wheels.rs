@@ -919,15 +919,26 @@ fn install_usage_errors_exit_with_status_2() {
 #[test]
 fn help_lists_the_install_command() {
     let temp = TempDir::new("help");
-    let (code, stdout, stderr) = run_tea(temp.path(), &["--help"], &[]);
+    let (code, stdout, stderr) = run_tea(temp.path(), &["--help"], &[("COLUMNS", "80")]);
     assert_eq!(code, 0, "help failed:\n{stderr}");
     assert!(
-        stdout.contains("tea install <wheel.whl>"),
-        "--help must list tea install:\n{stdout}"
+        stdout.lines().any(|line| {
+            line.strip_prefix("  ")
+                .and_then(|rest| rest.strip_prefix("install"))
+                .is_some_and(|rest| rest.starts_with(' '))
+        }),
+        "--help must list the install command:\n{stdout}"
+    );
+
+    let (code, page, stderr) = run_tea(temp.path(), &["help", "install"], &[("COLUMNS", "80")]);
+    assert_eq!(code, 0, "tea help install failed:\n{stderr}");
+    assert!(
+        page.contains("tea install <wheel.whl>"),
+        "the install page must show its usage:\n{page}"
     );
     assert!(
-        stdout.contains("--target DIR"),
-        "--help must document --target:\n{stdout}"
+        page.contains("--target <DIR>"),
+        "the install page must document --target:\n{page}"
     );
 }
 

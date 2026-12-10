@@ -1,8 +1,8 @@
 //! `tea completions`: print a shell completion script on stdout.
 //!
 //! The scripts are static: they are generated once here, so `tea completions`
-//! stays deterministic and dependency-free. Every subcommand and option listed
-//! by [`crate::cli::usage_text`] is covered.
+//! stays deterministic and dependency-free. Every subcommand and option in the
+//! help overview is covered.
 
 use std::ffi::OsString;
 use std::process::ExitCode;

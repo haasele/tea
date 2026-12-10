@@ -23,8 +23,8 @@ runs through the Hydro JIT, while
 links a native executable.
 No CPython installation is required for a Hydro run.
 .PP
-When no command is given a usage message is printed and the process exits
-with status 2.
+When no command is given the command overview is printed to standard error and
+the process exits with status 2.
 .SH COMMANDS
 .TP
 .B new \fIpath\fR [\fB\-\-force\fR]
@@ -305,7 +305,10 @@ The script is static and self\-contained.
 .B \-\-help
 .TQ
 .B \-h
-Print the command summary.
+Print the command overview. With a command name, print that command's page,
+including its options and notes; with
+.B \-\-all
+print the complete reference.
 .TP
 .B \-\-version
 .TQ
@@ -346,6 +349,20 @@ it adds the target, backend, runtime and Python compatibility lines.
 Suppress non\-error status output such as scaffold, formatting and removal
 messages, and passing test lines.
 Errors and diagnostics are always printed.
+.TP
+.BI \-\-color= WHEN
+Colorize the help overview and command pages.
+.I WHEN
+is
+.BR auto ,
+.B always
+or
+.BR never ;
+the default is
+.BR auto ,
+which colors only when the destination stream is a terminal and
+.B NO_COLOR
+is unset.
 .PP
 .B \-\-verbose
 and

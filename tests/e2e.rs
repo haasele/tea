@@ -2378,22 +2378,141 @@ fn verbose_and_quiet_conflict() {
 
 #[test]
 fn help_lists_project_commands() {
-    let (code, stdout, stderr) = run(&["help"]);
+    let (code, stdout, stderr) = run_with_env(&["help"], &[("COLUMNS", "80")]);
 
     assert_eq!(code, 0, "tea help failed: {stderr}");
+    let listed = |name: &str| {
+        stdout.lines().any(|line| {
+            line.strip_prefix("  ")
+                .and_then(|rest| rest.strip_prefix(name))
+                .is_some_and(|rest| rest.starts_with(' '))
+        })
+    };
+    for needle in ["new", "init", "test", "fmt", "lint", "clean"] {
+        assert!(
+            listed(needle),
+            "help overview is missing '{needle}':\n{stdout}"
+        );
+    }
+    // Option syntax belongs to the command pages, not the overview.
+    assert!(!stdout.contains("--check"), "{stdout}");
+    assert!(!stdout.contains("--no-cache"), "{stdout}");
+
+    let (code, page, stderr) = run_with_env(&["help", "fmt"], &[("COLUMNS", "80")]);
+    assert_eq!(code, 0, "tea help fmt failed: {stderr}");
+    assert!(page.contains("--check"), "{page}");
+    let (code, page, stderr) = run_with_env(&["help", "build"], &[("COLUMNS", "80")]);
+    assert_eq!(code, 0, "tea help build failed: {stderr}");
+    assert!(page.contains("--no-cache"), "{page}");
+}
+
+#[test]
+fn no_arguments_print_the_overview_on_stderr() {
+    let (code, stdout, stderr) = run_with_env(&[], &[("COLUMNS", "80")]);
+
+    assert_eq!(code, 2, "tea without a command stays a usage error");
+    assert!(
+        stdout.is_empty(),
+        "the overview keeps the error stream:\n{stdout}"
+    );
+    assert!(
+        !stderr.contains("missing command"),
+        "the old missing-command line must be gone:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("Usage: tea <COMMAND> [OPTIONS]"),
+        "missing overview usage line:\n{stderr}"
+    );
     for needle in [
-        "tea new",
-        "tea init",
-        "tea test",
-        "tea fmt",
-        "tea lint",
-        "tea clean",
-        "--check",
-        "--no-cache",
+        "infuse",
+        "new",
+        "build",
+        "test",
+        "install",
+        "Global options:",
+    ] {
+        assert!(
+            stderr.contains(needle),
+            "overview is missing '{needle}':\n{stderr}"
+        );
+    }
+    assert!(
+        !stderr.contains('\x1b'),
+        "piped output must not contain ANSI escapes:\n{stderr}"
+    );
+}
+
+#[test]
+fn help_prints_the_overview_on_stdout() {
+    let (code, stdout, stderr) = run_with_env(&["help"], &[("COLUMNS", "80")]);
+
+    assert_eq!(code, 0, "tea help failed: {stderr}");
+    assert!(
+        stderr.is_empty(),
+        "help must not write to stderr:\n{stderr}"
+    );
+    assert!(
+        stdout.contains("Usage: tea <COMMAND> [OPTIONS]"),
+        "missing overview usage line:\n{stdout}"
+    );
+    assert!(stdout.contains("Global options:"), "{stdout}");
+    assert!(stdout.contains("tea help <command>"), "{stdout}");
+    assert!(!stdout.contains('\x1b'), "{stdout}");
+}
+
+#[test]
+fn help_for_a_command_prints_usage_options_and_notes() {
+    let (code, stdout, stderr) = run_with_env(&["help", "infuse"], &[("COLUMNS", "80")]);
+
+    assert_eq!(code, 0, "tea help infuse failed: {stderr}");
+    assert!(
+        stdout.contains("Usage: tea infuse <file.py> [options] [args...]"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("--interpret"), "{stdout}");
+    assert!(stdout.contains("Options:"), "{stdout}");
+    assert!(stdout.contains("Notes:"), "{stdout}");
+
+    let (code, equivalent, _stderr) = run_with_env(&["infuse", "--help"], &[("COLUMNS", "80")]);
+    assert_eq!(code, 0, "tea infuse --help failed");
+    assert_eq!(
+        stdout, equivalent,
+        "`--help` must match `tea help <command>`"
+    );
+}
+
+#[test]
+fn colored_help_emits_ansi_even_when_piped() {
+    let (code, stdout, _stderr) = run(&["--help", "--color=always"]);
+
+    assert_eq!(code, 0);
+    assert!(stdout.contains("\x1b[1;32m"), "{stdout}");
+    assert!(stdout.contains("\x1b[1;36m"), "{stdout}");
+
+    let (code, plain, _stderr) = run(&["--help"]);
+    assert_eq!(code, 0);
+    assert!(
+        !plain.contains('\x1b'),
+        "piped help must stay plain:\n{plain}"
+    );
+}
+
+#[test]
+fn help_all_prints_the_complete_reference() {
+    let (code, stdout, stderr) = run_with_env(&["help", "--all"], &[("COLUMNS", "80")]);
+
+    assert_eq!(code, 0, "tea help --all failed: {stderr}");
+    assert!(stdout.contains("Environment:"), "{stdout}");
+    assert!(stdout.contains("Exit codes:"), "{stdout}");
+    for needle in [
+        "NO_COLOR",
+        "HYDRO_SITE_PACKAGES",
+        "tea steep",
+        "tea install",
     ] {
         assert!(
             stdout.contains(needle),
-            "help output is missing '{needle}':\n{stdout}"
+            "the complete reference is missing '{needle}'"
         );
     }
 }
@@ -2979,22 +3098,34 @@ fn uv_commands_do_not_require_pyproject() {
 
 #[test]
 fn help_lists_uv_commands() {
-    let (code, stdout, stderr) = run(&["help"]);
+    let (code, stdout, stderr) = run_with_env(&["help"], &[("COLUMNS", "80")]);
 
     assert_eq!(code, 0, "tea help failed: {stderr}");
-    for needle in [
-        "tea add",
-        "tea remove",
-        "tea sync",
-        "tea lock",
-        "TEA_UV",
-        "uv commands",
-    ] {
+    let listed = |name: &str| {
+        stdout.lines().any(|line| {
+            line.strip_prefix("  ")
+                .and_then(|rest| rest.strip_prefix(name))
+                .is_some_and(|rest| rest.starts_with(' '))
+        })
+    };
+    for needle in ["add", "remove", "sync", "lock"] {
         assert!(
-            stdout.contains(needle),
-            "help output is missing '{needle}':\n{stdout}"
+            listed(needle),
+            "help overview is missing '{needle}':\n{stdout}"
         );
     }
+    assert!(
+        stdout.contains("uv"),
+        "the overview must mention uv:\n{stdout}"
+    );
+
+    let (code, page, stderr) = run_with_env(&["help", "add"], &[("COLUMNS", "80")]);
+    assert_eq!(code, 0, "tea help add failed: {stderr}");
+    assert!(
+        page.contains("TEA_UV"),
+        "command page is missing TEA_UV:\n{page}"
+    );
+    assert!(page.contains("uv add"), "{page}");
 }
 
 #[test]
