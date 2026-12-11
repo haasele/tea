@@ -62,6 +62,8 @@ const OPTIONS: &[&str] = &[
     "--dry-run",
     "--no-echo",
     "--no-banner",
+    "--no-ui",
+    "--stats",
 ];
 
 fn assert_script_complete(shell: &str, script: &str) {
