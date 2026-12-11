@@ -19,4 +19,7 @@ hydro-interp = { path = "../hydro/crates/hydro-interp" }
 [build-dependencies]
 zstd = { version = "0.14", default-features = false }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [workspace]

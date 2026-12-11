@@ -59,6 +59,10 @@ pub(crate) fn parse_global(args: &[OsString]) -> Result<(GlobalOptions, Vec<OsSt
                 options.color = diag::ColorMode::Never;
                 index += 1;
             }
+            "--no-ui" => {
+                crate::cli::ui::request_no_ui();
+                index += 1;
+            }
             "--color" => {
                 let value = args.get(index + 1).ok_or_else(|| {
                     CliError::usage(
@@ -131,6 +135,14 @@ pub(crate) fn apply_diag_flag(
     match text {
         "--json" => {
             options.json = true;
+            Some(Ok(()))
+        }
+        "--no-ui" => {
+            options.no_ui = true;
+            Some(Ok(()))
+        }
+        "--stats" => {
+            options.stats = true;
             Some(Ok(()))
         }
         "--no-color" => {

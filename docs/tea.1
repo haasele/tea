@@ -64,6 +64,15 @@ ends option parsing.
 With
 .B \-\-interpret
 the frontend IR is executed by the tree\-walk interpreter instead of the JIT.
+When stderr is a terminal, a short startup banner (versions, target, opt level,
+compile time, function/module counts, GC mode) is printed before the program
+starts.
+.B \-\-stats
+(or
+.BR TEA_STATS=1 )
+adds a footer with wall time, peak RSS and GC counters;
+.B \-\-no-ui
+disables both the banner and the live progress UI.
 .TP
 .B run \fR[\fIarguments\fR...]
 Compatibility mode.
@@ -377,6 +386,13 @@ the default is
 which colors only when the destination stream is a terminal and
 .B NO_COLOR
 is unset.
+.TP
+.B \-\-no-ui
+Disable the live build/run UI (progress animation and JIT banner), also when
+given after
+.B build
+or
+.BR infuse .
 .PP
 .B \-\-verbose
 and
@@ -469,6 +485,16 @@ Use the hot functions stored in
 as optimization hints.
 A missing flavor is an error; record it with
 .BR "tea steep" .
+.TP
+.B \-\-no-ui
+Disable the live progress view. When stderr is not a terminal,
+.B \-\-quiet
+is given,
+.BR TERM=dumb ,
+or
+.B TEA_NO_UI
+is set, the animation is suppressed automatically and only a plain one\-line
+result is printed after a successful build.
 .SS Project options
 .TP
 .B \-\-force
@@ -550,8 +576,26 @@ and
 (default:
 .BR uv ).
 .TP
+.B TEA_NO_UI
+When set (and not
+.BR 0 ),
+disable the live build/run UI even when stderr is a terminal.
+.TP
+.B TEA_STATS
+When set (and not
+.BR 0 ),
+print JIT run statistics after the program exits; same as
+.BR \-\-stats .
+.TP
 .B NO_COLOR
 When set, colored diagnostics are disabled unless
+.B \-\-color=always
+is given.
+.TP
+.B CLICOLOR
+When set to
+.BR 0 ,
+colored output is disabled unless
 .B \-\-color=always
 is given.
 .TP

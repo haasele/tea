@@ -40,11 +40,42 @@ impl ColorMode {
         self.use_color_on(std::io::stdout().is_terminal())
     }
 
-    fn use_color_on(self, terminal: bool) -> bool {
+    pub(crate) fn use_color_on(self, terminal: bool) -> bool {
+        let clicolor = env::var_os("CLICOLOR").map(|value| value.to_string_lossy().into_owned());
+        let force = env::var_os("CLICOLOR_FORCE").map(|value| value.to_string_lossy().into_owned());
+        self.use_color_with(
+            terminal,
+            env::var_os("NO_COLOR").is_some(),
+            clicolor.as_deref(),
+            force.as_deref(),
+        )
+    }
+
+    fn use_color_with(
+        self,
+        terminal: bool,
+        no_color: bool,
+        clicolor: Option<&str>,
+        clicolor_force: Option<&str>,
+    ) -> bool {
         match self {
             ColorMode::Always => true,
             ColorMode::Never => false,
-            ColorMode::Auto => env::var_os("NO_COLOR").is_none() && terminal,
+            ColorMode::Auto => {
+                if no_color {
+                    return false;
+                }
+                if clicolor_force.is_some_and(|value| {
+                    let value = value.trim();
+                    !value.is_empty() && value != "0"
+                }) {
+                    return true;
+                }
+                if clicolor.is_some_and(|value| value.trim() == "0") {
+                    return false;
+                }
+                terminal
+            }
         }
     }
 }
@@ -57,6 +88,10 @@ pub struct Options {
     pub color: ColorMode,
     /// Non-error status detail for the surrounding command.
     pub verbosity: Verbosity,
+    /// Disable the live build/run UI even on a terminal.
+    pub no_ui: bool,
+    /// Print JIT run statistics after the program exits.
+    pub stats: bool,
 }
 
 impl Default for Options {
@@ -65,6 +100,8 @@ impl Default for Options {
             json: false,
             color: ColorMode::Auto,
             verbosity: Verbosity::Normal,
+            no_ui: false,
+            stats: false,
         }
     }
 }
@@ -251,5 +288,26 @@ fn paint(enabled: bool, style: &str, text: &str) -> String {
         format!("\x1b[{style}m{text}\x1b[0m")
     } else {
         text.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ColorMode;
+
+    #[test]
+    fn auto_color_respects_no_color_and_clicolor() {
+        assert!(ColorMode::Auto.use_color_with(true, false, None, None));
+        assert!(!ColorMode::Auto.use_color_with(false, false, None, None));
+        assert!(!ColorMode::Auto.use_color_with(true, true, None, None));
+        assert!(!ColorMode::Auto.use_color_with(true, false, Some("0"), None));
+        assert!(ColorMode::Auto.use_color_with(true, false, None, Some("1")));
+        assert!(!ColorMode::Auto.use_color_with(true, true, None, Some("1")));
+    }
+
+    #[test]
+    fn explicit_modes_win_over_the_environment() {
+        assert!(ColorMode::Always.use_color_with(false, true, Some("0"), None));
+        assert!(!ColorMode::Never.use_color_with(true, false, None, Some("1")));
     }
 }

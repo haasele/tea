@@ -16,12 +16,13 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MIN_WIDTH: usize = 20;
 
 // Styles. Headings and labels use the uv-style green/cyan pair; secondary text
-// is dim so the palette reads on both dark and light terminals.
-const HEADING: &str = "1;32";
-const NAME: &str = "1;36";
-const ACCENT: &str = "36";
-const DIM: &str = "2";
-const DIM_ACCENT: &str = "2;36";
+// is dim so the palette reads on both dark and light terminals. The live UI
+// (`cli::ui`) reuses these constants and [`paint`].
+pub(crate) const HEADING: &str = "1;32";
+pub(crate) const NAME: &str = "1;36";
+pub(crate) const ACCENT: &str = "36";
+pub(crate) const DIM: &str = "2";
+pub(crate) const DIM_ACCENT: &str = "2;36";
 
 /// One option row of a command page or of the global option block.
 #[derive(Clone, Copy)]
@@ -74,6 +75,14 @@ const OPT_NO_COLOR: OptionRow = OptionRow {
     flags: "--no-color",
     description: "disable colors (same as --color=never)",
 };
+const OPT_NO_UI: OptionRow = OptionRow {
+    flags: "--no-ui",
+    description: "disable the live progress UI and JIT banner",
+};
+const OPT_STATS: OptionRow = OptionRow {
+    flags: "--stats",
+    description: "print run statistics after the program exits",
+};
 
 const GLOBAL_OPTIONS: &[OptionRow] = &[
     OptionRow {
@@ -91,6 +100,10 @@ const GLOBAL_OPTIONS: &[OptionRow] = &[
     OptionRow {
         flags: "--no-color",
         description: "disable colors (same as --color=never)",
+    },
+    OptionRow {
+        flags: "--no-ui",
+        description: "disable the live build/run UI",
     },
     OptionRow {
         flags: "-h, --help",
@@ -124,8 +137,20 @@ const ENVIRONMENT: &[OptionRow] = &[
         description: "base directory for the extracted embedded runtime (default: `~/.cache`)",
     },
     OptionRow {
+        flags: "TEA_NO_UI",
+        description: "disable the live build/run UI even on a terminal",
+    },
+    OptionRow {
+        flags: "TEA_STATS",
+        description: "print JIT run statistics after the program exits (same as `--stats`)",
+    },
+    OptionRow {
         flags: "NO_COLOR",
         description: "disable colored output when set; `--color=always` still wins",
+    },
+    OptionRow {
+        flags: "CLICOLOR",
+        description: "when set to 0, disables colored output unless `--color=always`",
     },
 ];
 
@@ -162,6 +187,8 @@ const CMD_INFUSE: Command = Command {
             flags: "--interpret",
             description: "run the IR tree-walk interpreter instead of the JIT",
         },
+        OPT_STATS,
+        OPT_NO_UI,
         OPT_JSON,
         OPT_COLOR,
         OPT_NO_COLOR,
@@ -368,6 +395,7 @@ const CMD_BUILD: Command = Command {
             flags: "--no-cache",
             description: "do not read or write the build cache (`.tea/cache`)",
         },
+        OPT_NO_UI,
         OPT_JSON,
         OPT_COLOR,
         OPT_NO_COLOR,
@@ -404,6 +432,7 @@ const CMD_BREW: Command = Command {
             flags: "--no-cache",
             description: "do not read or write the build cache (`.tea/cache`)",
         },
+        OPT_NO_UI,
         OPT_JSON,
         OPT_COLOR,
         OPT_NO_COLOR,
@@ -1113,7 +1142,7 @@ fn wrap(tokens: &[Token], width: usize) -> Vec<String> {
     lines
 }
 
-fn paint(enabled: bool, style: &str, text: &str) -> String {
+pub(crate) fn paint(enabled: bool, style: &str, text: &str) -> String {
     if enabled {
         format!("\x1b[{style}m{text}\x1b[0m")
     } else {
