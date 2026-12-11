@@ -36,5 +36,5 @@ pub(crate) fn cmd_spawn(args: &[OsString], verbosity: Verbosity) -> CliResult {
         ));
     }
     let (file, options) = parse_single_source(args, "__spawn", verbosity)?;
-    compile_and_run_jit(&file, &options, Vec::new())
+    compile_and_run_jit(&file, &options, Vec::new(), None)
 }
