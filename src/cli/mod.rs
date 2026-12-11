@@ -12,6 +12,7 @@ pub(crate) mod commands;
 pub(crate) mod diag;
 pub(crate) mod dispatch;
 pub(crate) mod help;
+pub(crate) mod ui;
 
 use std::process::ExitCode;
 
