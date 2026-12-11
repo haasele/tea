@@ -7,7 +7,8 @@ use std::env;
 use std::ffi::OsString;
 use std::process::{Command, ExitCode};
 
-use super::build::runtime_lib_status;
+use super::build::{embedded_runtime_active, runtime_lib_status};
+use super::embedded_runtime;
 use crate::cli::args::{apply_verbosity, Verbosity};
 use crate::cli::diag;
 use crate::cli::CliError;
@@ -61,14 +62,29 @@ pub(crate) fn cmd_doctor(args: &[OsString], verbosity: Verbosity) -> Result<Exit
     let workspace = env::current_dir()
         .map(|directory| directory.display().to_string())
         .unwrap_or_else(|_| String::from("."));
+    let embedded = embedded_runtime::embedded();
+    let embedded_cache = embedded
+        .as_ref()
+        .map(|runtime| embedded_runtime::cache_path(runtime.hash));
+    let embedded_active = embedded_runtime_active();
     let (runtime_lib, runtime_lib_found) = runtime_lib_status();
     let runtime_lib = runtime_lib.display().to_string();
     let compiler = Compiler::detect();
 
     if json {
+        let embedded_json = match (&embedded, &embedded_cache) {
+            (Some(runtime), Some(cache)) => format!(
+                "{{\"size\":{},\"compressed_size\":{},\"hash\":{},\"cache_path\":{}}}",
+                runtime.size,
+                runtime.compressed.len(),
+                diag::json_string(runtime.hash),
+                diag::json_string(&cache.display().to_string())
+            ),
+            _ => String::from("null"),
+        };
         println!(
             "{{\"version\":{},\"target\":{},\"runtime_lib\":{},\"runtime_lib_found\":{},\
-             \"cc\":{},\"cc_found\":{},\"workspace\":{}}}",
+             \"embedded_runtime\":{embedded_json},\"cc\":{},\"cc_found\":{},\"workspace\":{}}}",
             diag::json_string(version),
             diag::json_string(&target),
             diag::json_string(&runtime_lib),
@@ -79,18 +95,32 @@ pub(crate) fn cmd_doctor(args: &[OsString], verbosity: Verbosity) -> Result<Exit
         );
     } else {
         println!("tea {version} ({target})");
-        println!(
-            "runtime library: {runtime_lib} ({})",
+        match (&embedded, &embedded_cache) {
+            (Some(runtime), Some(cache)) => println!(
+                "embedded runtime: {} bytes, compressed to {} bytes, hash {} (cache: {})",
+                runtime.size,
+                runtime.compressed.len(),
+                runtime.hash,
+                cache.display()
+            ),
+            _ => println!("embedded runtime: none (built with TEA_SKIP_EMBED)"),
+        }
+        let state = if embedded_active {
             if runtime_lib_found {
-                "found"
+                "embedded, extracted"
             } else {
-                "missing"
+                "embedded, extracted on the first AOT build"
             }
-        );
-        if !runtime_lib_found {
+        } else if runtime_lib_found {
+            "found"
+        } else {
+            "missing"
+        };
+        println!("runtime library: {runtime_lib} ({state})");
+        if !runtime_lib_found && !embedded_active {
             println!(
                 "hint: AOT builds need libhydro_runtime.a; build it with \
-                 `cargo build -p tea-runtime`"
+                 `cargo build --release -p hydro-runtime`"
             );
         }
         let version = compiler.version.as_deref().unwrap_or("not found");

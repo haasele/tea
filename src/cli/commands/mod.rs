@@ -5,6 +5,7 @@ mod check;
 mod clean;
 mod completions;
 mod doctor;
+mod embedded_runtime;
 mod flavors;
 mod fmt;
 mod gc;

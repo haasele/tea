@@ -9,12 +9,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use super::embedded_runtime::{self, RUNTIME_LIB_NAME};
 use super::{read_source, unwrap_or_report};
 use crate::cli::args::{parse_build, Verbosity};
 use crate::cli::{CliError, CliResult};
 use crate::profile;
-
-const RUNTIME_LIB_NAME: &str = "libhydro_runtime.a";
 
 /// Build cache location, relative to the working directory.
 const CACHE_DIR: &str = ".tea/cache";
@@ -361,7 +360,7 @@ fn resolve_runtime_lib(explicit: Option<&Path>) -> Result<PathBuf, CliError> {
         return if path.is_file() {
             Ok(path.to_path_buf())
         } else {
-            Err(runtime_lib_error(Some(path)))
+            Err(runtime_lib_error(Some(path), None))
         };
     }
 
@@ -370,8 +369,19 @@ fn resolve_runtime_lib(explicit: Option<&Path>) -> Result<PathBuf, CliError> {
         return if path.is_file() {
             Ok(path)
         } else {
-            Err(runtime_lib_error(Some(&path)))
+            Err(runtime_lib_error(Some(&path), None))
         };
+    }
+
+    // The embedded archive is preferred over disk candidates: it belongs to
+    // this exact tea build. A failed extraction (for example a read-only
+    // cache) still lets a separately installed archive work.
+    let mut embedded_error = None;
+    if let Some(runtime) = embedded_runtime::embedded() {
+        match embedded_runtime::extract() {
+            Ok(path) => return Ok(path),
+            Err(error) => embedded_error = Some((runtime.hash.to_string(), error)),
+        }
     }
 
     let candidates = runtime_lib_candidates();
@@ -380,7 +390,7 @@ fn resolve_runtime_lib(explicit: Option<&Path>) -> Result<PathBuf, CliError> {
             return Ok(candidate.clone());
         }
     }
-    Err(runtime_lib_error(None))
+    Err(runtime_lib_error(None, embedded_error.as_ref()))
 }
 
 /// Default locations searched for `libhydro_runtime.a`, in priority order.
@@ -411,11 +421,17 @@ fn runtime_lib_candidates() -> Vec<PathBuf> {
 
 /// Runtime library path reported by `doctor` plus whether it exists.
 ///
-/// Unlike [`resolve_runtime_lib`] this never fails: a report must work even on
-/// a machine where no staticlib was built yet.
+/// Unlike [`resolve_runtime_lib`] this never fails and never extracts: a
+/// report must work even on a machine where no staticlib was built yet.
 pub(crate) fn runtime_lib_status() -> (PathBuf, bool) {
     if let Some(value) = env::var_os("HYDRO_RUNTIME_LIB").filter(|value| !value.is_empty()) {
         let path = PathBuf::from(value);
+        let found = path.is_file();
+        return (path, found);
+    }
+
+    if let Some(runtime) = embedded_runtime::embedded() {
+        let path = embedded_runtime::cache_path(runtime.hash);
         let found = path.is_file();
         return (path, found);
     }
@@ -435,17 +451,37 @@ pub(crate) fn runtime_lib_status() -> (PathBuf, bool) {
     )
 }
 
-fn runtime_lib_error(path: Option<&Path>) -> CliError {
+/// Whether `resolve_runtime_lib` would use the embedded archive (rather than
+/// an explicit path or a separately installed library).
+pub(crate) fn embedded_runtime_active() -> bool {
+    embedded_runtime::embedded().is_some()
+        && env::var_os("HYDRO_RUNTIME_LIB")
+            .filter(|value| !value.is_empty())
+            .is_none()
+}
+
+fn runtime_lib_error(path: Option<&Path>, embedded_error: Option<&(String, String)>) -> CliError {
     let message = match path {
         Some(path) => format!(
             "tea: runtime library not found at '{}'; build it with \
-             `cargo build -p tea-runtime` or pass --runtime-lib <PATH>",
+             `cargo build --release -p hydro-runtime` or pass --runtime-lib <PATH>",
             path.display()
         ),
-        None => format!(
-            "tea: cannot find '{RUNTIME_LIB_NAME}'; build it with \
-             `cargo build -p tea-runtime` or pass --runtime-lib <PATH>"
-        ),
+        None => {
+            let embedded = match embedded_error {
+                Some((hash, error)) => {
+                    format!("; the embedded runtime {hash} could not be extracted: {error}")
+                }
+                None if embedded_runtime::embedded().is_none() => {
+                    String::from("; this build has no embedded runtime (built with TEA_SKIP_EMBED)")
+                }
+                None => String::new(),
+            };
+            format!(
+                "tea: cannot find '{RUNTIME_LIB_NAME}'{embedded}; build it with \
+                 `cargo build --release -p hydro-runtime` or pass --runtime-lib <PATH>"
+            )
+        }
     };
     CliError::new(2, message)
 }

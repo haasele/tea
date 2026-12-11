@@ -818,6 +818,61 @@ fn build_hello() {
 }
 
 #[test]
+fn build_extracts_the_embedded_runtime_in_a_bare_directory() {
+    // The embedded archive is reported by `doctor`; a TEA_SKIP_EMBED build
+    // has no runtime to extract and the test does not apply.
+    let (code, stdout, stderr) = run(&["doctor", "--json"]);
+    assert_eq!(code, 0, "tea doctor --json failed: {stderr}");
+    if stdout.contains("\"embedded_runtime\":null") {
+        eprintln!(
+            "skipping build_extracts_the_embedded_runtime_in_a_bare_directory: \
+             tea was built with TEA_SKIP_EMBED and has no embedded runtime"
+        );
+        return;
+    }
+
+    let dir = TestDir::new("build-embedded-runtime");
+    std::fs::write(dir.path().join("hello.py"), "print(\"Hello, Hydro!\")\n")
+        .expect("failed to write hello.py");
+    let cache_home = dir.path().join("xdg-cache-home");
+
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tea"));
+    command
+        .args(["build", "hello.py"])
+        .current_dir(dir.path())
+        .env("XDG_CACHE_HOME", &cache_home)
+        .env_remove("HYDRO_RUNTIME_LIB");
+    let output = command.output().expect("failed to spawn tea binary");
+    let (code, stdout, stderr) = output_parts(output);
+    assert_eq!(
+        code, 0,
+        "AOT build from a bare directory failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(
+        !dir.path().join("target").exists(),
+        "the build must not need a target directory"
+    );
+
+    let runtime_root = cache_home.join("tea").join("runtime");
+    let hash_dir = std::fs::read_dir(&runtime_root)
+        .expect("the embedded runtime must be extracted into the cache")
+        .next()
+        .expect("the cache must contain a content-hash directory")
+        .expect("cache entry")
+        .path();
+    let extracted = hash_dir.join("libhydro_runtime.a");
+    assert!(
+        extracted.is_file(),
+        "missing extracted runtime archive at '{}'",
+        extracted.display()
+    );
+
+    let (code, stdout, stderr) = run_executable(&dir.path().join("hello"));
+    assert_eq!(code, 0, "embedded-runtime AOT binary failed: {stderr}");
+    assert_eq!(stdout, "Hello, Hydro!\n");
+}
+
+#[test]
 fn build_missing_runtime() {
     let dir = TestDir::new("build_missing_runtime");
     let hello = example("hello.py");

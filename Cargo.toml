@@ -16,4 +16,7 @@ hydro-codegen = { path = "../hydro/crates/hydro-codegen" }
 hydro-runtime = { path = "../hydro/crates/hydro-runtime" }
 hydro-interp = { path = "../hydro/crates/hydro-interp" }
 
+[build-dependencies]
+zstd = { version = "0.14", default-features = false }
+
 [workspace]

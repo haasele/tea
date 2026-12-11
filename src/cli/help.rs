@@ -120,6 +120,10 @@ const ENVIRONMENT: &[OptionRow] = &[
         description: "uv executable used by run/add/remove/sync/lock (default: `uv`)",
     },
     OptionRow {
+        flags: "XDG_CACHE_HOME",
+        description: "base directory for the extracted embedded runtime (default: `~/.cache`)",
+    },
+    OptionRow {
         flags: "NO_COLOR",
         description: "disable colored output when set; `--color=always` still wins",
     },
@@ -372,7 +376,7 @@ const CMD_BUILD: Command = Command {
         OPT_HELP,
     ],
     notes: &[
-        "The runtime library is found next to the executable, under `target/debug` or `target/release`, via `--runtime-lib`, or via `HYDRO_RUNTIME_LIB`; the linker is `CC` (default: `cc`).",
+        "The runtime library is embedded in `tea`; it is extracted to `$XDG_CACHE_HOME/tea/runtime/<hash>/libhydro_runtime.a` and reused. `--runtime-lib` and `HYDRO_RUNTIME_LIB` win over it; a copy next to the executable or under `target/debug`/`target/release` is the fallback. The linker is `CC` (default: `cc`).",
         "Build results are cached in `.tea/cache`; a cache failure falls back to a plain build.",
         "`--flavor` uses the recorded hot-function profile as an optimization hint; a missing flavor is an error.",
     ],
@@ -409,7 +413,7 @@ const CMD_BREW: Command = Command {
     ],
     notes: &[
         "Accepts the same options as `tea build`; `--flavor` passes the hot functions of `.tea/flavors/<NAME>.json` to the code generator.",
-        "The runtime library and linker are resolved like `tea build`: `--runtime-lib`, `HYDRO_RUNTIME_LIB` and `CC`.",
+        "The runtime library and linker are resolved like `tea build`: the embedded runtime is extracted and cached, `--runtime-lib` and `HYDRO_RUNTIME_LIB` override it, and `CC` selects the linker.",
         "Build results are cached in `.tea/cache` unless `--no-cache` is given.",
     ],
 };
@@ -623,8 +627,8 @@ const CMD_DOCTOR: Command = Command {
         OPT_HELP,
     ],
     notes: &[
-        "Reports the tea version, target, runtime library, C compiler and workspace.",
-        "The C compiler is `CC` (default: `cc`); the runtime library is resolved like `tea build`.",
+        "Reports the tea version, target, embedded runtime (size, hash, cache path), resolved runtime library, C compiler and workspace.",
+        "The C compiler is `CC` (default: `cc`); the runtime library is resolved like `tea build`, with `HYDRO_RUNTIME_LIB` winning over the embedded archive.",
         "Exits with status 1 when no C compiler is found.",
     ],
 };

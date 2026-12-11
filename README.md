@@ -52,6 +52,19 @@ cargo build --release
 ./target/release/tea --version
 ```
 
+The build script compiles `libhydro_runtime.a` from the sibling Hydro checkout
+and embeds a zstd-compressed copy in the `tea` binary. On the first AOT build it
+is extracted to `$XDG_CACHE_HOME/tea/runtime/<hash>/libhydro_runtime.a`
+(default `~/.cache`) and reused, so `tea build` works from any directory
+without a separately installed static library. `--runtime-lib` and
+`HYDRO_RUNTIME_LIB` still take precedence.
+
+The nested runtime build uses its own target directory under `OUT_DIR`. Two
+escape hatches keep local rebuilds fast: `TEA_RUNTIME_LIB_PREBUILT=<path>`
+embeds an existing archive instead of building one, and `TEA_SKIP_EMBED=1`
+builds `tea` without an embedded runtime (the disk lookup next to the
+executable or under `target/{debug,release}` remains).
+
 Build the Hydro runtime staticlib (and copy it beside the Tea test binaries for
 AOT tests) with:
 
