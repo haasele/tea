@@ -3,14 +3,14 @@
 #
 # Compiles one source four times (twice without the build cache, twice with it)
 # into different output directories and asserts the artifacts are byte
-# identical and behave identically. Needs only an already-built `tea` and the
-# runtime static library: no cargo invocation.
+# identical and behave identically. Needs only an already-built `tea`: the
+# runtime static library is embedded (or passed with --runtime-lib).
 #
 # Usage: scripts/repro_check.sh [SOURCE]
 #        scripts/repro_check.sh --tea ../tea/target/release/tea examples/modules.py
 #
 # Exit codes: 0 = identical, 1 = nondeterminism or build/run failure,
-# 2 = no usable tea/runtime library.
+# 2 = no usable tea.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -93,9 +93,9 @@ else
         fi
     done
 fi
+# Without a disk archive, fall back to the runtime embedded in tea.
 if [[ -z "$runtime_lib" ]]; then
-    echo "repro_check: libhydro_runtime.a not found; pass --runtime-lib <PATH>" >&2
-    exit 2
+    runtime_lib="embedded"
 fi
 
 work="$(mktemp -d)"
@@ -108,7 +108,11 @@ build() {
     mkdir -p "$(dirname "$output")"
     (
         cd "$work/cwd"
-        "$tea" build "$source_file" --runtime-lib "$runtime_lib" -o "$output" "$@"
+        if [[ "$runtime_lib" == "embedded" ]]; then
+            "$tea" build "$source_file" -o "$output" "$@"
+        else
+            "$tea" build "$source_file" --runtime-lib "$runtime_lib" -o "$output" "$@"
+        fi
     )
 }
 

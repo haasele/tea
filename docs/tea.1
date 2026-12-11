@@ -141,6 +141,20 @@ as JSON; otherwise the statistics are a plain text block.
 .TP
 .B build \fIfile.py\fR [\fIbuild options\fR] [\fIdiagnostic options\fR]
 Compile and link a native executable.
+The Hydro runtime static library is embedded in
+.B tea
+and extracted on demand to
+.I $XDG_CACHE_HOME/tea/runtime/<hash>/libhydro_runtime.a
+(default base:
+.IR ~/.cache ).
+.B \-\-runtime\-lib
+and
+.B HYDRO_RUNTIME_LIB
+override the embedded archive; a copy next to the executable or under
+.B target/debug
+or
+.B target/release
+is the fallback.
 .TP
 .B brew \fIfile.py\fR [\fIbuild options\fR] [\fIdiagnostic options\fR]
 The AOT build under its toolchain name; accepts the same options as
@@ -442,7 +456,8 @@ Output path of the executable
 .TP
 .BI \-\-runtime\-lib " PATH"
 Path to
-.BR libhydro_runtime.a .
+.BR libhydro_runtime.a ;
+overrides the embedded runtime.
 .TP
 .B \-\-no\-cache
 Do not read or write the build cache under
@@ -516,6 +531,12 @@ Path to
 .BR libhydro_runtime.a ;
 overridden by
 .BR \-\-runtime\-lib .
+.TP
+.B XDG_CACHE_HOME
+Base directory for the extracted embedded runtime
+.RI ( $XDG_CACHE_HOME/tea/runtime/ hash/libhydro_runtime.a );
+defaults to
+.IR ~/.cache .
 .TP
 .B TEA_UV
 .B uv

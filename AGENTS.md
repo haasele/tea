@@ -20,7 +20,7 @@ Tea keeps the CLI/E2E/AOT/pytest/interpreter tests.
 |---|---|
 | CLI | `run` compatibility mode, `infuse`, `check`, `build`/`brew`, `test`, `pytest`, `repl`, project/fmt/lint/clean, uv passthrough |
 | PGO flavors | `.tea/flavors/<name>.json`, steep accumulation/merge, AOT hot-function profile use |
-| AOT | object + `cc` link with `libhydro_runtime.a`; no `libpython` |
+| AOT | object + `cc` link with `libhydro_runtime.a` (embedded in `tea`, extracted to `$XDG_CACHE_HOME/tea/runtime/<hash>/`); no `libpython` |
 | E2E/AOT tests | run through `CARGO_BIN_EXE_tea` (325 tests total) |
 
 ## Commands

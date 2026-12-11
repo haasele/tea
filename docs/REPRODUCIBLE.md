@@ -1,8 +1,10 @@
 # Reproducible AOT builds
 
 Scope: the artifacts produced by `tea build` (see `.github/workflows/release.yml`
-for the packaged set: `tea`, `libhydro_runtime.a`, docs, tarball + `.sha256`).
-`tea infuse` (JIT) is not an artifact and is not covered.
+for the packaged set: `tea`, docs, tarball + `.sha256`). The Hydro runtime
+static library is embedded in `tea` and extracted on demand; a separately
+packaged `libhydro_runtime.a` is optional. `tea infuse` (JIT) is not an
+artifact and is not covered.
 
 ## Contract
 
@@ -14,7 +16,7 @@ A build is reproducible **on one host** when these inputs are identical:
 | every `.py` module reachable from the entry's directory | `check_file` import resolution; import cycles and site-packages also depend on `HYDRO_SITE_PACKAGES`, `VIRTUAL_ENV`, `CONDA_PREFIX`, `PYTHONPATH` |
 | the source name exactly as spelled on the command line | `Program::source_name`, embedded by `build_hydro_main` through `make_bytes_slot` (stack immediates, visible as `.text` size changes) |
 | the `tea` executable | codegen (Cranelift), frontend |
-| `libhydro_runtime.a` | static link input (`HYDRO_RUNTIME_LIB` or a candidate next to the executable / `target/{release,debug}`) |
+| `libhydro_runtime.a` | static link input: the archive embedded in `tea` (extracted to `$XDG_CACHE_HOME/tea/runtime/<hash>/`), a `HYDRO_RUNTIME_LIB`/`--runtime-lib` override, or a candidate next to the executable / `target/{release,debug}` |
 | C toolchain (`CC`, default `cc`) and target libc/loader | link step: `cc <object> <libhydro_runtime.a> -o <output> -Wl,--export-dynamic -lpthread -ldl -lm` |
 
 The output path does **not** participate, and neither does the build cache:
@@ -49,18 +51,20 @@ resolves the source to one absolute path and reuses it for every build.
 ## Verifying
 
 ```bash
-cargo build --release -p hydro-runtime   # once; the check never runs cargo
 ./scripts/repro_check.sh                          # examples/hello.py
 ./scripts/repro_check.sh examples/modules.py
 ./scripts/repro_check.sh --tea target/debug/tea examples/fib.py
 ```
+
+The check never runs cargo. It uses the runtime embedded in `tea` unless
+`--runtime-lib`, `HYDRO_RUNTIME_LIB` or a disk candidate is found.
 
 The script builds the source four times into separate output directories: two
 uncached builds, then a fresh cached link and a cache-hit build. It compares
 sha256 sums byte-for-byte, runs both binaries and compares stdout, stderr and
 exit status, and prints the first differing offsets with both sizes on failure.
 Exit codes: `0` identical, `1` nondeterminism or build/run failure, `2` no
-usable `tea`/`libhydro_runtime.a`. `--keep` preserves the temporary artifacts.
+usable `tea`. `--keep` preserves the temporary artifacts.
 The release workflow runs it between the release build and packaging, so a
 tagged release is only produced from a host where this check passes.
 
