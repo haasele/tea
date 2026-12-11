@@ -7,10 +7,13 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::{read_source, unwrap_or_report};
 use crate::cli::args::{parse_build, Verbosity};
+use crate::cli::ui::progress::Phase;
+use crate::cli::ui::stats::{self, BuildReport, CacheState, ProgramStats, SourceStats};
+use crate::cli::ui::{self, Ui};
 use crate::cli::{CliError, CliResult};
 use crate::profile;
 
@@ -31,25 +34,55 @@ pub(crate) fn cmd_brew(args: &[OsString], verbosity: Verbosity) -> CliResult {
 fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
     let options = parse_build(args, command, verbosity)?;
     let verbose = options.diagnostics.verbosity.is_verbose();
+    // `--json` is a machine-readable diagnostics mode: keep success output out
+    // of stderr so a consumer never has to strip a status line.
+    let quiet = options.diagnostics.verbosity.is_quiet() || options.diagnostics.json;
+    let ui = Ui::detect(
+        options.diagnostics.color,
+        options.diagnostics.verbosity,
+        options.diagnostics.no_ui || options.diagnostics.json,
+    );
+    let mut progress = ui.progress(ui::BUILD_SPINNER_DELAY);
+    let started = Instant::now();
+
     // Loading the flavor before doing any work makes a typo fail fast.
     let flavor = match options.flavor.as_deref() {
         Some(name) => Some(profile::load(name)?),
         None => None,
     };
+
+    progress.begin(Phase::Read);
+    let read_start = Instant::now();
     let source = read_source(&options.file)?;
+    let read = read_start.elapsed();
+    progress.complete(Phase::Read);
+
+    progress.begin(Phase::Frontend);
     let frontend_start = Instant::now();
+    let program_result = hydro_frontend::check_file(&options.file);
+    let frontend = frontend_start.elapsed();
+    if program_result.is_err() {
+        // Render diagnostics on a clean line, exactly as before this UI.
+        progress.finish();
+    }
     let program = unwrap_or_report(
-        hydro_frontend::check_file(&options.file),
+        program_result,
         &source,
         &options.file,
         "compile",
         &options.diagnostics,
     )?;
+    progress.complete(Phase::Frontend);
+    let mut program_stats = ProgramStats::default();
+    let mut sources = SourceStats::default();
+    if ui.enabled() {
+        program_stats = ProgramStats::compute(&program);
+        sources = stats::source_stats(&options.file, &source, &program);
+        progress.set_program_stats(&program_stats);
+        progress.set_source_stats(sources.lines, sources.bytes);
+    }
     if verbose {
-        eprintln!(
-            "tea: {command}: frontend {:.1} ms",
-            millis(frontend_start.elapsed())
-        );
+        eprintln!("tea: {command}: frontend {:.1} ms", millis(frontend));
         if let Some(flavor) = &flavor {
             eprintln!(
                 "tea: {command}: flavor '{}' ({} hot functions)",
@@ -62,7 +95,11 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
     let output = options
         .output
         .unwrap_or_else(|| default_output(&options.file));
+    progress.begin(Phase::Runtime);
+    let runtime_start = Instant::now();
     let runtime = resolve_runtime_lib(options.runtime_lib.as_deref())?;
+    let runtime_resolve = runtime_start.elapsed();
+    progress.complete(Phase::Runtime);
 
     // The cache is an optimization only: every failure below is non-fatal and
     // falls back to a plain build.
@@ -79,6 +116,13 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
             &flavor_cache_key(flavor.as_ref()),
         )
     });
+    let mut cache_state = if options.no_cache {
+        CacheState::Off
+    } else if cache.is_none() || key.is_none() {
+        CacheState::Unavailable
+    } else {
+        CacheState::Miss
+    };
     if verbose {
         match (&cache, &key, options.no_cache) {
             (_, _, true) => eprintln!("tea: {command}: cache disabled"),
@@ -86,11 +130,57 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
             _ => eprintln!("tea: {command}: cache unavailable"),
         }
     }
+
+    let compiler = linker_name();
+    let hot_functions = flavor
+        .as_ref()
+        .map(|flavor| flavor.function_count() as u64)
+        .unwrap_or(0);
+    let mut report = BuildReport {
+        name: options
+            .file
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| options.file.display().to_string()),
+        output: output.clone(),
+        sources,
+        program: program_stats,
+        object_bytes: 0,
+        binary_bytes: 0,
+        read,
+        frontend,
+        codegen: Duration::ZERO,
+        runtime_resolve,
+        link: Duration::ZERO,
+        total: Duration::ZERO,
+        runtime: runtime.clone(),
+        runtime_bytes: stats::file_len(&runtime),
+        runtime_id: stats::runtime_fingerprint(&runtime),
+        compiler,
+        // Cranelift lowering is sequential: one compiler thread, plus the
+        // optional renderer that never touches the compilation.
+        threads: 1,
+        peak_rss: None,
+        flavor: options.flavor.clone(),
+        hot_functions,
+        cache: cache_state,
+        cached: false,
+    };
+
     if let (Some(cache), Some(key)) = (&cache, &key) {
         if cache.restore(key, &output) {
+            cache_state = CacheState::Hit;
+            report.cache = cache_state;
+            report.cached = true;
+            report.object_bytes = stats::file_len(&cache.object(key));
+            report.binary_bytes = stats::file_len(&output);
+            report.total = started.elapsed();
+            report.peak_rss = stats::peak_rss_bytes();
             if verbose {
                 eprintln!("tea: {command}: cache hit");
             }
+            progress.finish();
+            ui.finish_build(&report, quiet);
             return Ok(ExitCode::SUCCESS);
         }
         if verbose {
@@ -98,14 +188,15 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
         }
     }
 
+    progress.begin(Phase::Codegen);
     let codegen_start = Instant::now();
     let object = compile_object(&program, flavor.as_ref())
         .map_err(|error| CliError::new(2, format!("tea: internal codegen error: {error}")))?;
+    let codegen = codegen_start.elapsed();
+    progress.complete(Phase::Codegen);
+    progress.set_object_bytes(object.len() as u64);
     if verbose {
-        eprintln!(
-            "tea: {command}: codegen {:.1} ms",
-            millis(codegen_start.elapsed())
-        );
+        eprintln!("tea: {command}: codegen {:.1} ms", millis(codegen));
     }
 
     // The guard removes the temporary object on every exit path, including
@@ -120,8 +211,10 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
         // read-only cache) the plain build below still produces the output and
         // reports the linker diagnostics. A genuine link error therefore only
         // fails the command through the direct attempt.
+        progress.begin(Phase::Link);
         let link_start = Instant::now();
         if run_linker(&temporary.path, &runtime, &staging).is_ok() {
+            report.link += link_start.elapsed();
             if verbose {
                 eprintln!(
                     "tea: {command}: link {:.1} ms (cache)",
@@ -131,20 +224,34 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
             if fs::rename(&staging, &cached_binary).is_ok() {
                 if fs::copy(&cached_binary, &output).is_ok() {
                     make_executable(&output)?;
+                    report.codegen = codegen;
+                    report.object_bytes = object.len() as u64;
+                    report.binary_bytes = stats::file_len(&output);
+                    report.total = started.elapsed();
+                    report.peak_rss = stats::peak_rss_bytes();
+                    progress.complete(Phase::Link);
+                    progress.set_binary_bytes(report.binary_bytes);
+                    progress.finish();
+                    ui.finish_build(&report, quiet);
                     return Ok(ExitCode::SUCCESS);
                 }
             } else {
                 let _ = fs::remove_file(&staging);
             }
         } else {
+            report.link += link_start.elapsed();
             let _ = fs::remove_file(&staging);
         }
         // Cache publication failed; fall through to the direct link.
     }
 
+    progress.begin(Phase::Link);
     let link_start = Instant::now();
-    run_linker(&temporary.path, &runtime, &output)
-        .map_err(|failure| report_link_failure(failure, &output))?;
+    if let Err(failure) = run_linker(&temporary.path, &runtime, &output) {
+        progress.finish();
+        return Err(report_link_failure(failure, &output));
+    }
+    report.link += link_start.elapsed();
     if verbose {
         eprintln!(
             "tea: {command}: link {:.1} ms",
@@ -152,6 +259,15 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
         );
     }
     make_executable(&output)?;
+    report.codegen = codegen;
+    report.object_bytes = object.len() as u64;
+    report.binary_bytes = stats::file_len(&output);
+    report.total = started.elapsed();
+    report.peak_rss = stats::peak_rss_bytes();
+    progress.complete(Phase::Link);
+    progress.set_binary_bytes(report.binary_bytes);
+    progress.finish();
+    ui.finish_build(&report, quiet);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -531,13 +647,22 @@ enum LinkFailureDetail {
     Status { stderr: String, status: String },
 }
 
+/// The linker executable (`CC`, default `cc`).
+fn linker_name() -> String {
+    linker_command().to_string_lossy().into_owned()
+}
+
+fn linker_command() -> OsString {
+    match env::var_os("CC").filter(|value| !value.is_empty()) {
+        Some(value) => value,
+        None => OsString::from("cc"),
+    }
+}
+
 /// Runs the C compiler. Diagnostics are returned instead of printed so the
 /// cache path can retry a direct link without duplicating compiler output.
 fn run_linker(object: &Path, runtime: &Path, output: &Path) -> Result<(), LinkFailure> {
-    let compiler = match env::var_os("CC").filter(|value| !value.is_empty()) {
-        Some(value) => value,
-        None => OsString::from("cc"),
-    };
+    let compiler = linker_command();
 
     let mut command = Command::new(&compiler);
     command.arg(object).arg(runtime).arg("-o").arg(output);
