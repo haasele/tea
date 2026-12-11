@@ -818,6 +818,82 @@ fn build_hello() {
 }
 
 #[test]
+fn build_prints_a_plain_result_without_a_terminal() {
+    if !runtime_lib_present() {
+        eprintln!(
+            "skipping build_prints_a_plain_result_without_a_terminal: \
+             libhydro_runtime.a not found next to the test profile"
+        );
+        return;
+    }
+
+    let dir = TestDir::new("build-plain-result");
+    std::fs::write(dir.path().join("hello.py"), "print(\"Hello, Hydro!\")\n")
+        .expect("failed to write hello.py");
+
+    let (code, stdout, stderr) = run_in(dir.path(), &["build", "hello.py"]);
+    assert_eq!(code, 0, "tea build failed: {stderr}");
+    assert!(stdout.is_empty(), "build output must stay on stderr");
+    assert!(
+        stderr.starts_with("built ./hello ("),
+        "missing plain result line:\n{stderr}"
+    );
+    assert!(
+        !stderr.contains('\x1b'),
+        "piped output must not contain ANSI escapes:\n{stderr}"
+    );
+    assert!(
+        !stderr.contains("sources") && !stderr.contains("Built"),
+        "the rich summary must stay terminal-only:\n{stderr}"
+    );
+}
+
+#[test]
+fn build_quiet_and_no_ui_suppress_the_status_line() {
+    if !runtime_lib_present() {
+        eprintln!(
+            "skipping build_quiet_and_no_ui_suppress_the_status_line: \
+             libhydro_runtime.a not found next to the test profile"
+        );
+        return;
+    }
+
+    let dir = TestDir::new("build-quiet-result");
+    std::fs::write(dir.path().join("hello.py"), "print(\"Hello, Hydro!\")\n")
+        .expect("failed to write hello.py");
+    let (code, _stdout, stderr) = run_in(dir.path(), &["--quiet", "build", "hello.py"]);
+    assert_eq!(code, 0, "quiet build failed: {stderr}");
+    assert!(
+        stderr.is_empty(),
+        "--quiet must suppress the status line:\n{stderr}"
+    );
+
+    let dir = TestDir::new("build-no-ui-result");
+    std::fs::write(dir.path().join("hello.py"), "print(\"Hello, Hydro!\")\n")
+        .expect("failed to write hello.py");
+    let (code, _stdout, stderr) = run_in(dir.path(), &["build", "--no-ui", "hello.py"]);
+    assert_eq!(code, 0, "--no-ui build failed: {stderr}");
+    assert!(
+        stderr.starts_with("built ./hello ("),
+        "--no-ui keeps the plain result line:\n{stderr}"
+    );
+    assert!(!stderr.contains("Built"), "{stderr}");
+}
+
+#[test]
+fn infuse_stats_stays_silent_without_a_terminal() {
+    let hello = example("hello.py");
+    let (code, stdout, stderr) =
+        run_with_env(&["infuse", "--stats", &hello], &[("TEA_STATS", "1")]);
+    assert_eq!(code, 0, "tea infuse failed: {stderr}");
+    assert_eq!(stdout, "Hello, Hydro!\n");
+    assert!(
+        stderr.is_empty(),
+        "the JIT banner/footer must stay terminal-only:\n{stderr}"
+    );
+}
+
+#[test]
 fn build_missing_runtime() {
     let dir = TestDir::new("build_missing_runtime");
     let hello = example("hello.py");
@@ -2404,6 +2480,7 @@ fn help_lists_project_commands() {
     let (code, page, stderr) = run_with_env(&["help", "build"], &[("COLUMNS", "80")]);
     assert_eq!(code, 0, "tea help build failed: {stderr}");
     assert!(page.contains("--no-cache"), "{page}");
+    assert!(page.contains("--no-ui"), "{page}");
 }
 
 #[test]
@@ -2470,6 +2547,8 @@ fn help_for_a_command_prints_usage_options_and_notes() {
         "{stdout}"
     );
     assert!(stdout.contains("--interpret"), "{stdout}");
+    assert!(stdout.contains("--stats"), "{stdout}");
+    assert!(stdout.contains("--no-ui"), "{stdout}");
     assert!(stdout.contains("Options:"), "{stdout}");
     assert!(stdout.contains("Notes:"), "{stdout}");
 
