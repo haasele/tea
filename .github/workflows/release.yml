@@ -176,7 +176,7 @@ jobs:
           mkdir -p "dist/$name"
           install -m 0755 target/release/tea "dist/$name/tea"
           git -C hydro-src rev-parse HEAD > "dist/$name/HYDRO_COMMIT"
-          cp README.md LICENSE-MIT LICENSE-APACHE "dist/$name/"
+          cp README.md LICENSE LICENSE-APACHE LICENSE-EXCEPTIONS.md TRADEMARKS.md THIRD_PARTY_LICENSES.md "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
 
