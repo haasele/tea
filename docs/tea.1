@@ -307,6 +307,43 @@ in the current directory and return the exit status of
 .BR uv .
 These commands add no options of their own.
 .TP
+.B update \fR[\fIpackage\fR...] [\fB\-\-dry\-run\fR] [\fB\-\-no\-sync\fR]
+Re-resolve the project lockfile with
+.B uv lock \-\-upgrade
+(or one
+.B \-\-upgrade\-package
+per named package), print the changed versions parsed from
+.B uv.lock
+and then run
+.B uv sync
+unless
+.B \-\-no\-sync
+is given.
+.B \-\-dry\-run
+reports the diff and restores the previous lockfile.
+A directory without a
+.B pyproject.toml
+is a setup error.
+.TP
+.B upgrade \fR[\fB\-\-beta\fR] [\fB\-\-check\fR] [\fB\-\-version\fR \fITAG\fR] [\fB\-\-force\fR] [\fB\-\-dry\-run\fR]
+Download a published release of
+.IR haasele/tea ,
+verify its SHA-256 checksum, smoke-test the extracted binary and atomically
+replace the running
+.B tea
+executable.
+.B \-\-beta
+includes prereleases,
+.B \-\-check
+reports only (exit status 10 means an update is available),
+.B \-\-version
+pins a tag,
+.B \-\-force
+reinstalls or allows a downgrade, and
+.B \-\-dry\-run
+only prints the plan.
+Only Linux x86_64 builds are published.
+.TP
 .B doctor \fR[\fB\-\-json\fR] [\fB\-\-no\-color\fR]
 Report the C compiler, the runtime static library and the workspace the CLI
 will use.
@@ -544,6 +581,10 @@ Usage, setup or internal error, including a compiler panic (ICE).
 .B 5
 .B pytest
 collected no tests.
+.TP
+.B 10
+.B upgrade \-\-check
+found an update; nothing was modified.
 .SH ENVIRONMENT
 .TP
 .B CC
@@ -570,9 +611,10 @@ executable used by
 .BR run ,
 .BR add ,
 .BR remove ,
-.B sync
-and
+.B sync ,
 .B lock
+and
+.B update
 (default:
 .BR uv ).
 .TP
@@ -586,6 +628,16 @@ When set (and not
 .BR 0 ),
 print JIT run statistics after the program exits; same as
 .BR \-\-stats .
+.TP
+.B TEA_UPDATE_API_URL
+Releases endpoint used by
+.B upgrade
+(default: the GitHub API); also read by
+.BR install.sh .
+.TP
+.B GITHUB_TOKEN, GH_TOKEN
+Authenticate the GitHub API request made by
+.BR upgrade .
 .TP
 .B NO_COLOR
 When set, colored diagnostics are disabled unless

@@ -32,6 +32,7 @@ fn main() {
     // Environment escapes must re-run the script in both directions.
     println!("cargo:rerun-if-env-changed=TEA_SKIP_EMBED");
     println!("cargo:rerun-if-env-changed=TEA_RUNTIME_LIB_PREBUILT");
+    println!("cargo:rerun-if-env-changed=TEA_RELEASE_VERSION");
     println!("cargo:rerun-if-env-changed=TARGET");
 
     // The full target triple is only available to build scripts; the JIT

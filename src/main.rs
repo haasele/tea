@@ -64,7 +64,7 @@ fn ice_banner() -> String {
         "tea: internal compiler error (ICE)\n\
          version {} target {}-{}\n\
          please report this with the command you ran and RUST_BACKTRACE=1 output",
-        env!("CARGO_PKG_VERSION"),
+        cli::help::VERSION,
         env::consts::ARCH,
         env::consts::OS
     )

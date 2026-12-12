@@ -155,7 +155,14 @@ jobs:
 
       - name: Build tea (embeds the Hydro runtime)
         if: steps.version.outputs.publish == 'true'
-        run: cargo build --release --locked
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # The tag is the release version (without the leading `v`); a build
+          # without it falls back to the workspace manifest version.
+          TEA_RELEASE_VERSION="${TAG#v}" cargo build --release --locked
 
       - name: Smoke test
         if: steps.version.outputs.publish == 'true'

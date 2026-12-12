@@ -513,6 +513,146 @@ pub(crate) fn parse_clean(
     Ok((dry_run, verbosity))
 }
 
+/// Options of `tea update`.
+#[derive(Debug)]
+pub(crate) struct UpdateOptions {
+    /// Packages to upgrade; empty upgrades every dependency.
+    pub(crate) packages: Vec<String>,
+    /// Resolve and report the changes without writing the lockfile.
+    pub(crate) dry_run: bool,
+    /// Update `uv.lock` but leave the environment alone.
+    pub(crate) no_sync: bool,
+    pub(crate) verbosity: Verbosity,
+}
+
+/// Parse `tea update [PACKAGE...] [--dry-run] [--no-sync]`.
+///
+/// Every positional argument is a package name; an empty list upgrades the
+/// whole lockfile with `uv lock --upgrade`.
+pub(crate) fn parse_update(
+    args: &[OsString],
+    verbosity: Verbosity,
+) -> Result<UpdateOptions, CliError> {
+    let mut packages = Vec::new();
+    let mut dry_run = false;
+    let mut no_sync = false;
+    let mut verbosity = verbosity;
+    let mut positional_only = false;
+
+    for arg in args {
+        let text = arg.to_string_lossy();
+        if !positional_only && text == "--" {
+            positional_only = true;
+            continue;
+        }
+        if !positional_only && text.starts_with('-') && text != "-" {
+            if let Some(result) = apply_verbosity(text.as_ref(), &mut verbosity, "update") {
+                result?;
+                continue;
+            }
+            match text.as_ref() {
+                "--dry-run" => {
+                    dry_run = true;
+                    continue;
+                }
+                "--no-sync" => {
+                    no_sync = true;
+                    continue;
+                }
+                other => {
+                    return Err(CliError::usage(format!(
+                        "tea: update: unsupported option '{other}'"
+                    )))
+                }
+            }
+        }
+        packages.push(text.into_owned());
+    }
+
+    Ok(UpdateOptions {
+        packages,
+        dry_run,
+        no_sync,
+        verbosity,
+    })
+}
+
+/// Options of `tea upgrade`.
+#[derive(Debug)]
+pub(crate) struct UpgradeOptions {
+    /// Also consider prereleases.
+    pub(crate) beta: bool,
+    /// Report whether an update exists without modifying anything.
+    pub(crate) check: bool,
+    /// Pin a specific release tag.
+    pub(crate) version: Option<String>,
+    /// Reinstall or downgrade even when the version is not newer.
+    pub(crate) force: bool,
+    /// Show what would happen without downloading or replacing anything.
+    pub(crate) dry_run: bool,
+    pub(crate) verbosity: Verbosity,
+}
+
+/// Parse `tea upgrade [--beta] [--check] [--version TAG] [--force] [--dry-run]`.
+pub(crate) fn parse_upgrade(
+    args: &[OsString],
+    verbosity: Verbosity,
+) -> Result<UpgradeOptions, CliError> {
+    let mut options = UpgradeOptions {
+        beta: false,
+        check: false,
+        version: None,
+        force: false,
+        dry_run: false,
+        verbosity,
+    };
+    let mut index = 0;
+
+    while index < args.len() {
+        let text = args[index].to_string_lossy();
+        index += 1;
+        if let Some(result) = apply_verbosity(text.as_ref(), &mut options.verbosity, "upgrade") {
+            result?;
+            continue;
+        }
+        match text.as_ref() {
+            "--beta" => options.beta = true,
+            "--check" => options.check = true,
+            "--force" => options.force = true,
+            "--dry-run" => options.dry_run = true,
+            "--version" => {
+                let value = args.get(index).ok_or_else(|| {
+                    CliError::usage("tea: upgrade: option '--version' requires a release tag")
+                })?;
+                let tag = value.to_string_lossy().into_owned();
+                if tag.is_empty() {
+                    return Err(CliError::usage(
+                        "tea: upgrade: option '--version' requires a non-empty release tag",
+                    ));
+                }
+                options.version = Some(tag);
+                index += 1;
+            }
+            other => {
+                if let Some(value) = other.strip_prefix("--version=") {
+                    if value.is_empty() {
+                        return Err(CliError::usage(
+                            "tea: upgrade: option '--version' requires a non-empty release tag",
+                        ));
+                    }
+                    options.version = Some(value.to_string());
+                } else {
+                    return Err(CliError::usage(format!(
+                        "tea: upgrade: unsupported option '{other}'"
+                    )));
+                }
+            }
+        }
+    }
+
+    Ok(options)
+}
+
 pub(crate) struct BuildOptions {
     pub(crate) file: PathBuf,
     pub(crate) output: Option<PathBuf>,

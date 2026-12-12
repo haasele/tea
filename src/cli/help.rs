@@ -10,7 +10,15 @@
 use std::env;
 use std::fmt::Write as _;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version printed by `tea --version`.
+///
+/// Release builds export `TEA_RELEASE_VERSION` from the release tag (without
+/// the leading `v`) so a published binary reports its release rather than the
+/// workspace manifest version. Development builds fall back to `Cargo.toml`.
+pub(crate) const VERSION: &str = match option_env!("TEA_RELEASE_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 /// Narrowest layout the renderer produces.
 const MIN_WIDTH: usize = 20;
@@ -353,6 +361,31 @@ const CMD_LOCK: Command = Command {
     ],
 };
 
+const CMD_UPDATE: Command = Command {
+    name: "update",
+    summary: "upgrade project dependencies and sync",
+    usage: "tea update [`<package>`...] [options]",
+    about: "Re-resolve the project lockfile to the newest allowed versions with uv.",
+    options: &[
+        OptionRow {
+            flags: "--dry-run",
+            description: "report the version changes without writing the lockfile",
+        },
+        OptionRow {
+            flags: "--no-sync",
+            description: "update the lockfile but do not sync the environment",
+        },
+        OPT_VERBOSE,
+        OPT_QUIET,
+        OPT_HELP,
+    ],
+    notes: &[
+        "Without package names every dependency is upgraded (`uv lock --upgrade`); each named package becomes one `--upgrade-package` argument.",
+        "The lockfile diff is printed as `Updated <name> <old> -> <new>`; the environment is then synced like `tea sync`.",
+        "`--dry-run` restores the previous `uv.lock` before exiting, and a missing project is an error.",
+    ],
+};
+
 const CMD_CLEAN: Command = Command {
     name: "clean",
     summary: "remove `.tea/cache` and `target/tea-tmp`",
@@ -639,6 +672,43 @@ const CMD_INSTALL: Command = Command {
     ],
 };
 
+const CMD_UPGRADE: Command = Command {
+    name: "upgrade",
+    summary: "upgrade the tea binary itself",
+    usage: "tea upgrade [options]",
+    about: "Download a published release and atomically replace the running tea binary.",
+    options: &[
+        OptionRow {
+            flags: "--beta",
+            description: "also consider prereleases (`v0.N.0-beta.K`)",
+        },
+        OptionRow {
+            flags: "--check",
+            description: "report whether an update exists; exits 10 when one does",
+        },
+        OptionRow {
+            flags: "--version <TAG>",
+            description: "install a specific release tag",
+        },
+        OptionRow {
+            flags: "--force",
+            description: "reinstall the same version or allow a downgrade",
+        },
+        OptionRow {
+            flags: "--dry-run",
+            description: "report the planned update without downloading anything",
+        },
+        OPT_VERBOSE,
+        OPT_QUIET,
+        OPT_HELP,
+    ],
+    notes: &[
+        "Fetches the releases of `haasele/tea` from the GitHub API; `GITHUB_TOKEN` or `GH_TOKEN` raises the rate limit, and `HTTPS_PROXY` is respected.",
+        "The platform tarball and its `.sha256` are verified, the extracted binary is smoke-tested, and the running executable is replaced through a temporary file and an atomic rename.",
+        "Only x86_64 Linux is published today; an unwritable install directory prints the path and a `sudo` hint.",
+    ],
+};
+
 const CMD_DOCTOR: Command = Command {
     name: "doctor",
     summary: "report toolchain and environment status",
@@ -708,6 +778,7 @@ const GROUPS: &[Group] = &[
             &CMD_REMOVE,
             &CMD_SYNC,
             &CMD_LOCK,
+            &CMD_UPDATE,
             &CMD_CLEAN,
         ],
         note: None,
@@ -724,7 +795,7 @@ const GROUPS: &[Group] = &[
     },
     Group {
         title: "Environment",
-        commands: &[&CMD_DOCTOR, &CMD_INSTALL, &CMD_COMPLETIONS],
+        commands: &[&CMD_DOCTOR, &CMD_INSTALL, &CMD_UPGRADE, &CMD_COMPLETIONS],
         note: None,
     },
     Group {
@@ -1195,7 +1266,7 @@ mod tests {
     fn every_command_is_listed_exactly_once() {
         let overview = render_overview(false, 80);
         let commands = overview_commands(&overview);
-        assert_eq!(commands.len(), 24);
+        assert_eq!(commands.len(), 26);
         assert!(!overview.contains("__pytest"));
         assert!(!overview.contains("__spawn"));
     }

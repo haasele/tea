@@ -40,6 +40,8 @@ const COMMANDS: &[&str] = &[
     "remove",
     "sync",
     "lock",
+    "update",
+    "upgrade",
     "completions",
     "help",
 ];
@@ -60,6 +62,8 @@ const OPTIONS: &[&str] = &[
     "--force",
     "--check",
     "--dry-run",
+    "--no-sync",
+    "--beta",
     "--no-echo",
     "--no-banner",
     "--no-ui",

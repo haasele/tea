@@ -85,7 +85,7 @@ pub(crate) fn cmd_version(args: &[OsString], verbosity: Verbosity) -> CliResult 
         )));
     }
 
-    let version = env!("CARGO_PKG_VERSION");
+    let version = help::VERSION;
     println!("tea {version}");
     if !verbosity.is_verbose() {
         return Ok(ExitCode::SUCCESS);

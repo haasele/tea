@@ -20,6 +20,8 @@ mod run;
 mod scan;
 mod steep;
 mod test;
+mod update;
+mod upgrade;
 mod uv;
 
 pub(crate) use self::build::{cmd_brew, cmd_build};
@@ -40,6 +42,8 @@ pub(crate) use self::repl::{cmd_interpreter, cmd_repl};
 pub(crate) use self::run::{cmd_run, cmd_spawn};
 pub(crate) use self::steep::cmd_steep;
 pub(crate) use self::test::cmd_test;
+pub(crate) use self::update::cmd_update;
+pub(crate) use self::upgrade::cmd_upgrade;
 pub(crate) use self::uv::{cmd_add, cmd_lock, cmd_remove, cmd_sync};
 
 use std::fs;

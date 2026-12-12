@@ -8,6 +8,20 @@ profile-guided **flavor** store. Hydro owns the compiler/runtime monorepo.
 > **Status: early development (0.1.0).** The compatibility subset is tracked
 > in the Hydro repository. CPython 3.14.9 is the compatibility target.
 
+## Install
+
+The installer fetches the latest stable release, verifies its SHA-256 checksum
+and installs `tea` into `${TEA_INSTALL_DIR:-$HOME/.local/bin}` without `sudo`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/haasele/tea/main/install.sh | sh
+```
+
+Pass `--beta` to install prereleases, `--version TAG` to pin a release, or
+`--uninstall` to remove the binary. Only Linux x86_64 is published today. To
+upgrade an existing installation in place, run `tea upgrade` (see
+[`docs/UPDATES.md`](docs/UPDATES.md)).
+
 ## Commands
 
 | Command | Behavior |
@@ -21,6 +35,9 @@ profile-guided **flavor** store. Hydro owns the compiler/runtime monorepo.
 | `tea new/init/check/fmt/lint/clean/gc/doctor/completions` | Project and developer commands. |
 | `tea install <wheel.whl> [--target DIR]` | Validate a CPython 3.14 wheel and unpack it into site-packages (`VIRTUAL_ENV`, else `.tea/site-packages`, or `--target`). |
 | `tea add/remove/sync/lock` | Unchanged `uv` passthrough; `TEA_UV` overrides the executable. |
+| `tea update [packages...]` | Upgrade project dependencies with `uv lock --upgrade` (or `--upgrade-package` per name), print the lockfile diff and sync. |
+| `tea upgrade` | Download a published release, verify its checksum and atomically replace the running binary; `--check`, `--beta`, `--version TAG`, `--force`. |
+
 
 ## Flavors
 

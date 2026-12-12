@@ -29,7 +29,7 @@ pub(crate) fn cmd_lock(args: &[OsString]) -> CliResult {
 }
 
 /// The `uv` executable, overridable through `TEA_UV`.
-fn uv_program() -> OsString {
+pub(crate) fn uv_program() -> OsString {
     env::var_os("TEA_UV")
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| OsString::from("uv"))
