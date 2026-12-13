@@ -70,6 +70,14 @@ fn run_python(program: &Path, args: &[&str]) -> Option<(i32, String, String)> {
         }
         Err(_) => {}
     }
+    // Hydro targets CPython 3.14: argparse messages differ in older versions
+    // (e.g. how `choices` are quoted), so the oracle must be 3.14.
+    if let Ok(out) = Command::new("python3").arg("--version").output() {
+        if !String::from_utf8_lossy(&out.stdout).starts_with("Python 3.14") {
+            eprintln!("skipping argparse differential test: `python3` is not 3.14");
+            return None;
+        }
+    }
     let output = Command::new("python3").arg(program).args(args).output();
     match output {
         Ok(output) => Some(parts(output)),
