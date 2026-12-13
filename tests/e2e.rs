@@ -1882,7 +1882,6 @@ fn run_lambda_closure() {
 }
 
 #[test]
-#[ignore = "hydro bug: HB-9, see docs/HYDRO_FINDINGS.md"]
 fn check_map_noncallable() {
     let program = example("errors/map_noncallable.py");
     let (code, stdout, stderr) = run(&["check", &program]);
@@ -1896,7 +1895,6 @@ fn check_map_noncallable() {
 }
 
 #[test]
-#[ignore = "hydro bug: HB-9, see docs/HYDRO_FINDINGS.md"]
 fn check_filter_noncallable() {
     let program = example("errors/filter_noncallable.py");
     let (code, stdout, stderr) = run(&["check", &program]);
@@ -3232,7 +3230,6 @@ fn run_del_and_console_probes() {
 }
 
 #[test]
-#[ignore = "hydro bug: HB-10, see docs/HYDRO_FINDINGS.md"]
 fn ellipsis_matches_cpython() {
     let dir = TestDir::new("ellipsis");
     let program = dir.path().join("ellipsis.py");
@@ -3254,7 +3251,6 @@ fn ellipsis_matches_cpython() {
 }
 
 #[test]
-#[ignore = "hydro bug: HB-5, see docs/HYDRO_FINDINGS.md"]
 fn typing_alias_subscripts_are_runtime_values() {
     let dir = TestDir::new("typing-alias");
     let program = dir.path().join("typing_alias.py");
@@ -3312,7 +3308,6 @@ fn bigint_literals_promote_and_format() {
 }
 
 #[test]
-#[ignore = "hydro bug: HB-4, see docs/HYDRO_FINDINGS.md"]
 fn thread_subclass_helpers_run() {
     let dir = TestDir::new("thread-subclass");
     let source = dir.path().join("main.py");

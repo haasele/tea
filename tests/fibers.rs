@@ -166,7 +166,6 @@ print(sum(gen(5), 10))
     assert_eq!(stdout, "[0, 1, 2, 3]\n6\n20\n");
 }
 
-#[ignore = "hydro bug: HB-7, see docs/HYDRO_FINDINGS.md"]
 #[test]
 fn gather_runs_coroutines_concurrently_in_input_order() {
     let source = "\
@@ -902,7 +901,6 @@ asyncio.run(main())
     assert_eq!(stdout, "1\n5\ndone\nclosed\n99\n");
 }
 
-#[ignore = "hydro bug: HB-6, see docs/HYDRO_FINDINGS.md"]
 #[test]
 fn task_group_overlaps_tasks_in_creation_order() {
     let source = "\
@@ -931,7 +929,6 @@ print(asyncio.run(main()))
     assert_eq!(stdout, "['a', 'b', 'a2', 'b2']\n");
 }
 
-#[ignore = "hydro bug: HB-6, see docs/HYDRO_FINDINGS.md"]
 #[test]
 fn task_group_cancels_siblings_and_propagates_the_error() {
     let source = "\
@@ -1032,7 +1029,6 @@ fn expected_example(name: &str) -> String {
         .expect("expected output file")
 }
 
-#[ignore = "hydro bug: HB-6, see docs/HYDRO_FINDINGS.md"]
 #[test]
 fn async_examples_match_cpython_expected_output() {
     for name in ["generators_async.txt", "async_generators.txt"] {
@@ -1043,7 +1039,6 @@ fn async_examples_match_cpython_expected_output() {
     }
 }
 
-#[ignore = "hydro bug: HB-6, see docs/HYDRO_FINDINGS.md"]
 #[test]
 fn async_examples_run_under_aot() {
     if !runtime_lib_present() {

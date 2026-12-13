@@ -59,6 +59,17 @@ fn run_tea(program: &Path, args: &[&str]) -> Option<(i32, String, String)> {
 
 /// Runs the same program under CPython; `None` means no interpreter.
 fn run_python(program: &Path, args: &[&str]) -> Option<(i32, String, String)> {
+    // Hydro targets CPython 3.14: argparse messages differ in older versions
+    // (e.g. how `choices` are quoted), so the oracle must be 3.14.
+    let version = Command::new("python3").arg("--version").output();
+    match version {
+        Ok(out) if String::from_utf8_lossy(&out.stdout).starts_with("Python 3.14") => {}
+        Ok(_) => {
+            eprintln!("skipping argparse differential test: `python3` is not 3.14");
+            return None;
+        }
+        Err(_) => {}
+    }
     let output = Command::new("python3").arg(program).args(args).output();
     match output {
         Ok(output) => Some(parts(output)),
