@@ -59,22 +59,17 @@ fn run_tea(program: &Path, args: &[&str]) -> Option<(i32, String, String)> {
 
 /// Runs the same program under CPython; `None` means no interpreter.
 fn run_python(program: &Path, args: &[&str]) -> Option<(i32, String, String)> {
-    // Hydro targets CPython 3.14: argparse messages differ in older versions
-    // (e.g. how `choices` are quoted), so the oracle must be 3.14.
-    let version = Command::new("python3").arg("--version").output();
-    match version {
-        Ok(out) if String::from_utf8_lossy(&out.stdout).starts_with("Python 3.14") => {}
-        Ok(_) => {
-            eprintln!("skipping argparse differential test: `python3` is not 3.14");
-            return None;
-        }
-        Err(_) => {}
-    }
-    // Hydro targets CPython 3.14: argparse messages differ in older versions
-    // (e.g. how `choices` are quoted), so the oracle must be 3.14.
+    // Hydro targets CPython 3.14.9: argparse messages differ in other
+    // versions (e.g. how `choices` are quoted), so the oracle must match.
     if let Ok(out) = Command::new("python3").arg("--version").output() {
-        if !String::from_utf8_lossy(&out.stdout).starts_with("Python 3.14") {
-            eprintln!("skipping argparse differential test: `python3` is not 3.14");
+        let text = String::from_utf8_lossy(&out.stdout);
+        let patch = text
+            .trim()
+            .strip_prefix("Python 3.14.")
+            .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+            .and_then(|digits| digits.parse::<u32>().ok());
+        if patch.is_none_or(|patch| patch < 9) {
+            eprintln!("skipping argparse differential test: `python3` is not 3.14.9+");
             return None;
         }
     }
