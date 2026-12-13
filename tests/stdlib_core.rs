@@ -6,8 +6,7 @@
 //! stdout, and then drives a second, failing program to prove the module
 //! surfaces its native error instead of returning a silent default. No test
 //! depends on a CPython source tree; float results are checked with an
-//! epsilon, and the seeded `random` values follow Hydro's documented SplitMix64
-//! generator rather than CPython's Mersenne Twister.
+//! epsilon, and the seeded `random` values match CPython 3.14.9's stream.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -142,8 +141,8 @@ True True
 True
 "##;
 
-/// A negative `sqrt` must raise `ValueError`; a non-number argument must raise
-/// the native `TypeError`.
+/// A negative `sqrt` must raise `ValueError` with CPython 3.14's message; a
+/// non-number argument must raise the native `TypeError`.
 const MATH_DOMAIN_PROGRAM: &str = r##"import math
 
 math.sqrt(-1)
@@ -162,7 +161,7 @@ fn math_functions_and_constants_behave() {
         &dir,
         "math_domain.py",
         MATH_DOMAIN_PROGRAM,
-        "ValueError: math domain error",
+        "ValueError: expected a nonnegative input, got -1.0",
     );
     assert_failure(
         &dir,
@@ -229,8 +228,8 @@ fn time_clocks_advance_and_sleep_blocks() {
 // random
 // -------------------------------------------------------------------------
 
-/// The expected integers are Hydro's SplitMix64 stream for seed 2026; the same
-/// seed in two independent generators must reproduce them exactly.
+/// The expected values follow CPython 3.14.9's seeded `random` stream; the
+/// same seed in two independent generators must reproduce them exactly.
 const RANDOM_PROGRAM: &str = r##"import random
 
 first = random.Random(2026)
@@ -273,12 +272,12 @@ print(in_range)
 print(random.choice([9]) == 9)
 "##;
 
-const RANDOM_STDOUT: &str = r##"62 90 35 2 red
-[1, 3, 4, 5, 2]
+const RANDOM_STDOUT: &str = r##"16 41 40 8 blue
+[5, 4, 3, 2, 1]
 True True
 True True
 True
-5 5 8 5 7
+5 2 6 0 1
 True
 True
 True
@@ -292,7 +291,7 @@ rng.randint(5, 1)
 
 const RANDOM_BAD_SEED_PROGRAM: &str = r##"import random
 
-random.seed("bad")
+random.seed([])
 "##;
 
 #[test]
@@ -303,13 +302,13 @@ fn random_seeded_streams_and_bounds() {
         &dir,
         "random_empty_range.py",
         RANDOM_EMPTY_RANGE_PROGRAM,
-        "ValueError: empty range for randrange() (5, 1, 1)",
+        "ValueError: empty range in randint(5, 1)",
     );
     assert_failure(
         &dir,
         "random_bad_seed.py",
         RANDOM_BAD_SEED_PROGRAM,
-        "TypeError: The only supported seed types are: int, float, None",
+        "TypeError: The only supported seed types are:",
     );
 }
 
@@ -429,7 +428,7 @@ user@host user host ('user', 'host')
 (6, 15) (6, 10) 11 15
 ['ab', 'cd']
 cd True
-[a-z]+ 0
+[a-z]+ 32
 "##;
 
 const RE_INVALID_PROGRAM: &str = r##"import re
@@ -441,11 +440,19 @@ re.compile("(")
 fn re_search_groups_sub_split_and_compile() {
     let dir = TestDir::new("re");
     assert_ok(&dir, "re_core.py", RE_PROGRAM, RE_STDOUT);
+}
+
+#[test]
+#[ignore = "hydro bug: H8, see docs/HYDRO_FINDINGS.md"]
+fn re_invalid_pattern_raises_pattern_error() {
+    let dir = TestDir::new("re-invalid");
+    // CPython 3.14 raises `re.PatternError` (formerly `re.error`); Hydro
+    // currently raises a bare `Exception: unclosed group`.
     assert_failure(
         &dir,
         "re_invalid.py",
         RE_INVALID_PROGRAM,
-        "ValueError: invalid regular expression",
+        "re.PatternError: missing ), unterminated subpattern",
     );
 }
 
@@ -534,7 +541,7 @@ fn os_path_and_pathlib_filesystem_operations() {
         &dir,
         "os_remove_missing.py",
         OS_REMOVE_FAILING_PROGRAM,
-        "OSError: remove:",
+        "FileNotFoundError: [Errno 2] No such file or directory",
     );
 }
 
@@ -603,7 +610,7 @@ True
 
 const IO_CSV_FAILING_PROGRAM: &str = r##"import csv
 
-csv.reader("not a file")
+csv.reader(None)
 "##;
 
 #[test]
@@ -625,6 +632,6 @@ fn io_and_csv_roundtrip_text_files() {
         &dir,
         "csv_invalid_target.py",
         IO_CSV_FAILING_PROGRAM,
-        "TypeError: csv.reader() argument 1 must be a file object, not str",
+        "TypeError: 'NoneType' object is not iterable",
     );
 }

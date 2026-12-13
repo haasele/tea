@@ -162,7 +162,7 @@ fn function_local_import_not_called_runs() {
 }
 
 #[test]
-fn function_local_import_call_raises_at_runtime() {
+fn function_local_import_call_runs_at_runtime() {
     let dir = TestDir::new("deferred-import");
     dir.write("helper.py", "def add(a, b):\n    return a + b\n");
     let main = dir.write(
@@ -170,13 +170,11 @@ fn function_local_import_call_raises_at_runtime() {
         "def run():\n    from helper import add\n    return add(1, 2)\n\nprint(run())\n",
     );
     let main = main.to_string_lossy().into_owned();
-    let (code, _stdout, stderr) = run(&["infuse", main.as_str()]);
-    assert_ne!(code, 0, "the deferred call must fail:\n{stderr}");
-    assert!(
-        stderr.contains("ModuleNotFoundError: No module named 'helper.add'")
-            || stderr.contains("ModuleNotFoundError: No module named 'helper'"),
-        "stderr:\n{stderr}"
-    );
+    let (code, stdout, stderr) = run(&["infuse", main.as_str()]);
+    // A nested import resolves when the function runs, exactly like CPython.
+    assert_eq!(code, 0, "the deferred import must run:\n{stderr}");
+    assert_eq!(stdout, "3\n");
+    assert!(stderr.is_empty(), "unexpected stderr:\n{stderr}");
 }
 
 #[test]
@@ -194,7 +192,7 @@ fn top_level_import_still_initializes_next_to_a_nested_import() {
 }
 
 #[test]
-fn function_local_package_import_call_raises_at_runtime() {
+fn function_local_package_import_call_runs_at_runtime() {
     let dir = TestDir::new("deferred-package");
     std::fs::create_dir_all(dir.path().join("pkg")).expect("create package dir");
     dir.write("pkg/__init__.py", "");
@@ -204,14 +202,11 @@ fn function_local_package_import_call_raises_at_runtime() {
         "def run():\n    from pkg import sub\n    return sub.value()\n\nprint(run())\n",
     );
     let main = main.to_string_lossy().into_owned();
-    let (code, _stdout, stderr) = run(&["infuse", main.as_str()]);
-    assert_ne!(code, 0, "the deferred call must fail:\n{stderr}");
-    assert!(
-        stderr.contains("ModuleNotFoundError: No module named 'pkg.sub'")
-            || stderr.contains("ModuleNotFoundError: No module named 'pkg.sub.value'")
-            || stderr.contains("ModuleNotFoundError: No module named 'pkg'"),
-        "stderr:\n{stderr}"
-    );
+    let (code, stdout, stderr) = run(&["infuse", main.as_str()]);
+    // A nested package import resolves when the function runs, like CPython.
+    assert_eq!(code, 0, "the deferred package import must run:\n{stderr}");
+    assert_eq!(stdout, "7\n");
+    assert!(stderr.is_empty(), "unexpected stderr:\n{stderr}");
 }
 
 #[test]
