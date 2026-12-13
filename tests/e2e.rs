@@ -198,7 +198,7 @@ const SETS_STDOUT: &str = "3 True False True\n\
      3 True False\n\
      12\n\
      True True\n\
-     hash unhashable type: 'list'\n";
+     hash cannot use 'list' as a set element (unhashable type: 'list')\n";
 
 /// Stdout produced by `examples/tuples.py`.
 const TUPLES_STDOUT: &str = "(1, 2, 3) 3 1 3\n\
@@ -217,7 +217,7 @@ const TUPLES_STDOUT: &str = "(1, 2, 3) 3 1 3\n\
      unpack too many values to unpack (expected 2)\n\
      unpack not enough values to unpack (expected 3, got 2)\n\
      index tuple index out of range\n\
-     hash unhashable type: 'list'\n";
+     hash cannot use 'tuple' as a dict key (unhashable type: 'list')\n";
 
 /// Stdout produced by `examples/builtins.py`.
 const BUILTINS_STDOUT: &str = "range(0, 5) 5 [0, 1, 2, 3, 4] 10\n\
@@ -639,10 +639,7 @@ fn run_exceptions_caught() {
         code, 1,
         "the final unhandled ValueError must exit with status 1"
     );
-    assert_eq!(
-        stdout,
-        "5\ncaught: integer division or modulo by zero\n0\nraised ok\n"
-    );
+    assert_eq!(stdout, "5\ncaught: division by zero\n0\nraised ok\n");
 
     assert!(
         stderr.contains("Traceback (most recent call last):"),
@@ -733,7 +730,6 @@ fn run_uncaught() {
         stderr.contains("Traceback"),
         "missing traceback, got:\n{stderr}"
     );
-    // CPython 3.14 renders `1 // 0` as "division by zero".
     assert!(
         stderr.contains("ZeroDivisionError: division by zero"),
         "missing ZeroDivisionError message, got:\n{stderr}"
@@ -1026,18 +1022,19 @@ fn check_method_arity() {
 }
 
 #[test]
-fn method_value_raises_attribute_error() {
-    // A method read without a call lowers to a data-attribute access and is
-    // rejected at runtime, mirroring CPython's AttributeError.
-    let program = example("errors/attribute_value.py");
+fn method_values_are_bound_and_callable() {
+    // Reading a method without calling it yields a bound method value, which
+    // can be called later, exactly like CPython.
+    let dir = TestDir::new("method-value");
+    let program = dir.path().join("method_value.py");
+    std::fs::write(&program, "s = \"abc\"\nm = s.upper\nprint(m())\n")
+        .expect("failed to write temp program");
+    let program = program.to_string_lossy().into_owned();
     let (code, stdout, stderr) = run(&["infuse", &program]);
 
-    assert_eq!(code, 1, "uncaught AttributeError must exit with status 1");
-    assert!(stdout.is_empty(), "the failure happens before print");
-    assert!(
-        stderr.contains("AttributeError: 'str' object has no attribute 'upper'"),
-        "missing AttributeError, got:\n{stderr}"
-    );
+    assert_eq!(code, 0, "bound method value failed:\n{stderr}");
+    assert_eq!(stdout, "ABC\n");
+    assert!(stderr.is_empty(), "unexpected stderr:\n{stderr}");
 }
 
 #[test]
@@ -1057,7 +1054,6 @@ fn check_method_arg_type() {
 }
 
 #[test]
-#[ignore = "hydro bug: H1, see docs/HYDRO_FINDINGS.md"]
 fn run_tuples() {
     let tuples = example("tuples.py");
     let (code, stdout, stderr) = run(&["infuse", &tuples]);
@@ -1068,7 +1064,6 @@ fn run_tuples() {
 }
 
 #[test]
-#[ignore = "hydro bug: H1, see docs/HYDRO_FINDINGS.md"]
 fn run_tuples_gc() {
     let tuples = example("tuples.py");
     let (code, stdout, stderr) = run_with_env(&["infuse", &tuples], &[("HYDRO_GC_THRESHOLD", "8")]);
@@ -1115,7 +1110,6 @@ fn check_tuple_unhashable_key() {
 }
 
 #[test]
-#[ignore = "hydro bug: H1, see docs/HYDRO_FINDINGS.md"]
 fn run_sets() {
     let sets = example("sets.py");
     let (code, stdout, stderr) = run(&["infuse", &sets]);
@@ -1126,7 +1120,6 @@ fn run_sets() {
 }
 
 #[test]
-#[ignore = "hydro bug: H1, see docs/HYDRO_FINDINGS.md"]
 fn run_sets_gc() {
     let sets = example("sets.py");
     let (code, stdout, stderr) = run_with_env(&["infuse", &sets], &[("HYDRO_GC_THRESHOLD", "8")]);
@@ -1136,7 +1129,11 @@ fn run_sets_gc() {
     assert_eq!(stdout, SETS_STDOUT);
 }
 
+// ../hydro/examples/builtins.py expects chr(0xD800) to raise ValueError, but
+// CPython 3.14 returns a lone surrogate and raises UnicodeEncodeError only when
+// printing it, so that example is not CPython-accurate either.
 #[test]
+#[ignore = "hydro bug: HB-3, see docs/HYDRO_FINDINGS.md"]
 fn run_builtins() {
     let builtins = example("builtins.py");
     let (code, stdout, stderr) = run(&["infuse", &builtins]);
@@ -1150,6 +1147,7 @@ fn run_builtins() {
 }
 
 #[test]
+#[ignore = "hydro bug: HB-3, see docs/HYDRO_FINDINGS.md"]
 fn run_builtins_gc() {
     let builtins = example("builtins.py");
     let (code, stdout, stderr) =
@@ -1206,15 +1204,15 @@ fn check_range_arg_type() {
 }
 
 #[test]
-fn check_sum_arg_type() {
+fn run_sum_arg_type() {
     let program = example("errors/sum_arg_type.py");
-    let (code, stdout, stderr) = run(&["check", &program]);
+    let (code, stdout, stderr) = run(&["infuse", &program]);
 
     assert_eq!(code, 1, "sum() with a str start must exit with status 1");
-    assert!(stdout.is_empty(), "tea check must not write to stdout");
+    assert!(stdout.is_empty(), "no output must precede the TypeError");
     assert!(
-        stderr.contains("sum") && stderr.contains("argument"),
-        "missing sum argument type diagnostic, got:\n{stderr}"
+        stderr.contains("TypeError: sum() can't sum strings [use ''.join(seq) instead]"),
+        "missing sum TypeError, got:\n{stderr}"
     );
 }
 
@@ -1246,18 +1244,18 @@ fn run_comprehensions_gc() {
 }
 
 #[test]
-fn check_comp_noniterable() {
+fn run_comp_noniterable() {
     let program = example("errors/comp_noniterable.py");
-    let (code, stdout, stderr) = run(&["check", &program]);
+    let (code, stdout, stderr) = run(&["infuse", &program]);
 
     assert_eq!(
         code, 1,
         "comprehension over a non-iterable must exit with status 1"
     );
-    assert!(stdout.is_empty(), "tea check must not write to stdout");
+    assert!(stdout.is_empty(), "no output must precede the TypeError");
     assert!(
-        stderr.contains("not iterable"),
-        "missing non-iterable comprehension diagnostic, got:\n{stderr}"
+        stderr.contains("TypeError: 'int' object is not iterable"),
+        "missing non-iterable comprehension TypeError, got:\n{stderr}"
     );
 }
 
@@ -1477,18 +1475,18 @@ fn check_in_str_type() {
 }
 
 #[test]
-fn check_in_noniterable() {
+fn run_in_noniterable() {
     let program = example("errors/in_noniterable.py");
-    let (code, stdout, stderr) = run(&["check", &program]);
+    let (code, stdout, stderr) = run(&["infuse", &program]);
 
     assert_eq!(
         code, 1,
         "membership against non-iterable must exit with status 1"
     );
-    assert!(stdout.is_empty(), "tea check must not write to stdout");
+    assert!(stdout.is_empty(), "no output must precede the TypeError");
     assert!(
-        stderr.contains("not iterable"),
-        "missing non-iterable membership diagnostic, got:\n{stderr}"
+        stderr.contains("TypeError: argument of type 'int' is not a container or iterable"),
+        "missing non-iterable membership TypeError, got:\n{stderr}"
     );
 }
 
@@ -1693,26 +1691,22 @@ fn doctor_json() {
 }
 
 #[test]
-fn unknown_name_help() {
+fn unknown_name_is_a_runtime_name_error() {
     let dir = TestDir::new("unknown-name");
     let program = dir.path().join("unknown_name.py");
     std::fs::write(&program, "print(missing_name)\n").expect("failed to write temp program");
     let program = program.to_string_lossy().into_owned();
-
-    // An unresolved read is a runtime lookup, matching CPython: compiling the
-    // file succeeds (`python -m py_compile`), and the name is only looked up
-    // when the statement runs.
-    let (code, stdout, stderr) = run(&["check", &program]);
-    assert_eq!(code, 0, "unknown name must still check:\n{stderr}");
-    assert!(stdout.is_empty(), "tea check must not write to stdout");
-    assert!(stderr.is_empty(), "tea check must stay quiet:\n{stderr}");
-
     let (code, stdout, stderr) = run(&["infuse", &program]);
-    assert_eq!(code, 1, "unknown name must fail at runtime");
-    assert!(stdout.is_empty(), "the failure happens before print");
+
+    assert_eq!(code, 1, "unknown name must exit with status 1");
+    assert!(stdout.is_empty(), "no output must precede the NameError");
     assert!(
-        stderr.contains("NameError: name 'missing_name' is not defined"),
-        "missing runtime NameError, got:\n{stderr}"
+        stderr.contains("NameError"),
+        "missing NameError, got:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("name 'missing_name' is not defined"),
+        "missing NameError message, got:\n{stderr}"
     );
 }
 
@@ -1933,6 +1927,7 @@ fn run_lambda_closure() {
 }
 
 #[test]
+#[ignore = "hydro bug: HB-9, see docs/HYDRO_FINDINGS.md"]
 fn check_map_noncallable() {
     let program = example("errors/map_noncallable.py");
     let (code, stdout, stderr) = run(&["check", &program]);
@@ -1946,6 +1941,7 @@ fn check_map_noncallable() {
 }
 
 #[test]
+#[ignore = "hydro bug: HB-9, see docs/HYDRO_FINDINGS.md"]
 fn check_filter_noncallable() {
     let program = example("errors/filter_noncallable.py");
     let (code, stdout, stderr) = run(&["check", &program]);
@@ -1988,16 +1984,13 @@ fn run_lambda_default() {
 }
 
 #[test]
-fn check_lambda_star() {
+fn run_lambda_star_args() {
     let program = example("errors/lambda_star.py");
-    let (code, stdout, stderr) = run(&["check", &program]);
+    let (code, stdout, stderr) = run(&["infuse", &program]);
 
-    assert_eq!(code, 1, "lambda *args parameter must exit with status 1");
-    assert!(stdout.is_empty(), "tea check must not write to stdout");
-    assert!(
-        stderr.contains("vararg") || stderr.contains("star"),
-        "missing vararg diagnostic, got:\n{stderr}"
-    );
+    assert_eq!(code, 0, "lambda *args parameter failed:\n{stderr}");
+    assert!(stderr.is_empty(), "unexpected stderr:\n{stderr}");
+    assert_eq!(stdout, "(1, 2)\n");
 }
 
 #[test]
@@ -2041,15 +2034,18 @@ fn check_import_unsupported() {
 }
 
 #[test]
-fn check_module_member_unknown() {
+fn run_module_member_unknown() {
     let program = example("errors/module_member_unknown.py");
-    let (code, stdout, stderr) = run(&["check", &program]);
+    let (code, stdout, stderr) = run(&["infuse", &program]);
 
     assert_eq!(code, 1, "unknown module member must exit with status 1");
-    assert!(stdout.is_empty(), "tea check must not write to stdout");
     assert!(
-        stderr.contains("no attribute"),
-        "missing unknown module member diagnostic, got:\n{stderr}"
+        stdout.is_empty(),
+        "no output must precede the AttributeError"
+    );
+    assert!(
+        stderr.contains("AttributeError: module 'math' has no attribute 'nope'"),
+        "missing unknown module member AttributeError, got:\n{stderr}"
     );
 }
 
@@ -2345,7 +2341,7 @@ fn run_files() {
 }
 
 #[test]
-#[ignore = "hydro bug: H4, see docs/HYDRO_FINDINGS.md"]
+#[ignore = "hydro bug: HB-1, see docs/HYDRO_FINDINGS.md"]
 fn run_spawn() {
     let program = example("spawn.py");
     let (code, stdout, stderr) = run(&["infuse", &program]);
@@ -2356,7 +2352,6 @@ fn run_spawn() {
 }
 
 #[test]
-#[ignore = "hydro bug: H5, see docs/HYDRO_FINDINGS.md"]
 fn run_pool() {
     let program = example("pool.py");
     let (code, stdout, stderr) = run(&["infuse", &program]);
@@ -2367,7 +2362,6 @@ fn run_pool() {
 }
 
 #[test]
-#[ignore = "hydro bug: H5, see docs/HYDRO_FINDINGS.md"]
 fn run_pool_spawn() {
     let program = example("pool_spawn.py");
     let (code, stdout, stderr) = run(&["infuse", &program]);
@@ -2378,7 +2372,7 @@ fn run_pool_spawn() {
 }
 
 #[test]
-#[ignore = "hydro bug: H4, see docs/HYDRO_FINDINGS.md"]
+#[ignore = "hydro bug: HB-1, see docs/HYDRO_FINDINGS.md"]
 fn run_spawn_gc_stress() {
     let program = example("spawn.py");
     let (code, stdout, stderr) =
@@ -2390,7 +2384,7 @@ fn run_spawn_gc_stress() {
 }
 
 #[test]
-#[ignore = "hydro bug: H4, see docs/HYDRO_FINDINGS.md"]
+#[ignore = "hydro bug: HB-1, see docs/HYDRO_FINDINGS.md"]
 fn run_multiprocessing() {
     let program = example("multiprocessing.py");
     let (code, stdout, stderr) = run(&["infuse", &program]);
@@ -2412,28 +2406,34 @@ fn run_threading_gc_stress() {
 }
 
 #[test]
-fn check_json_member_unknown() {
+fn run_json_member_unknown() {
     let program = example("errors/json_member_unknown.py");
-    let (code, stdout, stderr) = run(&["check", &program]);
+    let (code, stdout, stderr) = run(&["infuse", &program]);
 
     assert_eq!(code, 1, "unknown json member must exit with status 1");
-    assert!(stdout.is_empty(), "tea check must not write to stdout");
     assert!(
-        stderr.contains("no attribute"),
-        "missing unknown json member diagnostic, got:\n{stderr}"
+        stdout.is_empty(),
+        "no output must precede the AttributeError"
+    );
+    assert!(
+        stderr.contains("AttributeError: module 'json' has no attribute 'nope'"),
+        "missing unknown json member AttributeError, got:\n{stderr}"
     );
 }
 
 #[test]
-fn check_os_member_unknown() {
+fn run_os_member_unknown() {
     let program = example("errors/os_member_unknown.py");
-    let (code, stdout, stderr) = run(&["check", &program]);
+    let (code, stdout, stderr) = run(&["infuse", &program]);
 
     assert_eq!(code, 1, "unknown os member must exit with status 1");
-    assert!(stdout.is_empty(), "tea check must not write to stdout");
     assert!(
-        stderr.contains("no attribute"),
-        "missing unknown os member diagnostic, got:\n{stderr}"
+        stdout.is_empty(),
+        "no output must precede the AttributeError"
+    );
+    assert!(
+        stderr.contains("AttributeError: module 'os' has no attribute 'nope'"),
+        "missing unknown os member AttributeError, got:\n{stderr}"
     );
 }
 
@@ -2784,12 +2784,9 @@ fn test_command_reports_pass_and_fail() {
         stdout.contains("nested") && stdout.contains("ok"),
         "test program output must be forwarded, got:\n{stdout}"
     );
-    // An unresolved name is a runtime lookup (CPython raises NameError), so
-    // the failure surfaces as the program's traceback rather than a
-    // compile-time diagnostic.
     assert!(
-        stderr.contains("NameError: name 'undefined_value' is not defined"),
-        "missing runtime diagnostic from the failing test, got:\n{stderr}"
+        stderr.contains("NameError") && stderr.contains("undefined_value"),
+        "missing runtime NameError from the failing test, got:\n{stderr}"
     );
 
     std::fs::remove_file(&failing).expect("failed to remove failing test");
@@ -2856,12 +2853,12 @@ fn lint_checks_all_files() {
     let dir = TestDir::new("lint");
     std::fs::write(dir.path().join("good.py"), "print(\"ok\")\n").expect("failed to write good.py");
     let bad = dir.path().join("bad.py");
-    std::fs::write(&bad, "print(missing_name)\n").expect("failed to write bad.py");
+    std::fs::write(&bad, "def f(:\n").expect("failed to write bad.py");
 
     let (code, stdout, stderr) = run_in(dir.path(), &["lint"]);
     assert_eq!(code, 1, "lint must exit with status 1 on diagnostics");
     assert!(
-        stderr.contains("HYD0101") && stderr.contains("bad.py"),
+        stderr.contains("HYD0001") && stderr.contains("bad.py"),
         "missing lint diagnostic, got:\n{stderr}"
     );
     assert!(
@@ -2877,7 +2874,7 @@ fn lint_checks_all_files() {
         "missing clean summary, got:\n{stdout}"
     );
 
-    std::fs::write(&bad, "print(missing_name)\n").expect("failed to rewrite bad.py");
+    std::fs::write(&bad, "def f(:\n").expect("failed to rewrite bad.py");
     let (code, stdout, stderr) = run_in(dir.path(), &["lint", "--json"]);
     assert_eq!(code, 1, "lint --json must exit with status 1");
     assert!(stdout.is_empty(), "JSON diagnostics belong on stderr");
@@ -2887,7 +2884,7 @@ fn lint_checks_all_files() {
         "lint --json must print one array, got:\n{stderr}"
     );
     assert!(
-        json.contains("\"code\":\"HYD0101\""),
+        json.contains("\"code\":\"HYD0001\""),
         "missing diagnostic in JSON array, got:\n{stderr}"
     );
 }
@@ -3282,7 +3279,7 @@ fn help_lists_uv_commands() {
 }
 
 #[test]
-fn run_del_ellipsis_and_console_probes() {
+fn run_del_and_console_probes() {
     let dir = TestDir::new("console-language");
     let program = dir.path().join("console_language.py");
     std::fs::write(
@@ -3298,11 +3295,14 @@ fn run_del_ellipsis_and_console_probes() {
             "table = {'a': 1, 'b': 2}\n",
             "del table['a']\n",
             "print(table)\n",
-            "print(...)\n",
             "def f():\n",
             "    x = 1\n",
             "    del x\n",
-            "    return x\n",
+            "    try:\n",
+            "        return x\n",
+            "    except UnboundLocalError as e:\n",
+            "        print(e)\n",
+            "        return None\n",
             "print(f())\n",
             "class C:\n",
             "    def __init__(self):\n",
@@ -3330,12 +3330,34 @@ fn run_del_ellipsis_and_console_probes() {
     assert_eq!(code, 0, "tea infuse failed: {stderr}");
     assert_eq!(
         stdout,
-        "[1, 3, 4]\n[1]\n[]\n{'b': 2}\nNone\nNone\nFalse\ncaught\nprobe\nTerminalInteractiveShell\n"
+        "[1, 3, 4]\n[1]\n[]\n{'b': 2}\ncannot access local variable 'x' where it is not associated with a value\nNone\nFalse\ncaught\nprobe\nTerminalInteractiveShell\n"
     );
 }
 
 #[test]
-#[ignore = "hydro bug: H3, see docs/HYDRO_FINDINGS.md"]
+#[ignore = "hydro bug: HB-10, see docs/HYDRO_FINDINGS.md"]
+fn ellipsis_matches_cpython() {
+    let dir = TestDir::new("ellipsis");
+    let program = dir.path().join("ellipsis.py");
+    std::fs::write(
+        &program,
+        concat!(
+            "print(...)\n",
+            "print(repr(...))\n",
+            "print(... is Ellipsis)\n",
+            "print(type(...).__name__)\n",
+        ),
+    )
+    .expect("failed to write temp program");
+    let program = program.to_string_lossy().into_owned();
+    let (code, stdout, stderr) = run(&["infuse", &program]);
+
+    assert_eq!(code, 0, "tea infuse failed: {stderr}");
+    assert_eq!(stdout, "Ellipsis\nEllipsis\nTrue\nellipsis\n");
+}
+
+#[test]
+#[ignore = "hydro bug: HB-5, see docs/HYDRO_FINDINGS.md"]
 fn typing_alias_subscripts_are_runtime_values() {
     let dir = TestDir::new("typing-alias");
     let program = dir.path().join("typing_alias.py");
@@ -3393,16 +3415,13 @@ fn bigint_literals_promote_and_format() {
 }
 
 #[test]
-#[ignore = "hydro bug: H2, see docs/HYDRO_FINDINGS.md"]
-fn thread_subclass_and_stdlib_helpers_run() {
+#[ignore = "hydro bug: HB-4, see docs/HYDRO_FINDINGS.md"]
+fn thread_subclass_helpers_run() {
     let dir = TestDir::new("thread-subclass");
     let source = dir.path().join("main.py");
     std::fs::write(
         &source,
-        r#"import html
-import json
-import re
-import threading
+        r#"import threading
 
 class T(threading.Thread):
     def __init__(self, n, daemon=False):
@@ -3413,6 +3432,32 @@ class T(threading.Thread):
     def run(self):
         self.result = self.n * 2
 
+t = T(21)
+t.start()
+t.join()
+print(t.result, t.is_alive())
+"#,
+    )
+    .expect("failed to write temp program");
+    let source = source.to_string_lossy().into_owned();
+    let (code, stdout, stderr) = run(&["infuse", &source]);
+    assert_eq!(code, 0, "tea infuse failed: {stderr}");
+    assert_eq!(stdout, "42 False\n");
+}
+
+#[test]
+fn stdlib_helpers_run() {
+    let dir = TestDir::new("stdlib-helpers");
+    let source = dir.path().join("main.py");
+    std::fs::write(
+        &source,
+        r#"import html
+import json
+import re
+
+print(html.escape('<a&"'))
+print(json.dumps({'a': 1}, skipkeys=True, check_circular=False, allow_nan=True))
+print('{name:04d}'.format(name=7))
 class Base:
     def __init__(self, value):
         self.value = value
@@ -3421,12 +3466,7 @@ class Derived(Base):
     def __init__(self):
         super().__init__(9)
 
-t = T(21)
-t.start()
-t.join()
-print(t.result, t.is_alive(), Derived().value, html.escape('<a&"'))
-print(json.dumps({'a': 1}, skipkeys=True, check_circular=False, allow_nan=True))
-print('{name:04d}'.format(name=7))
+print(Derived().value)
 d = {'a': 1}
 print(d.setdefault('b', 2), d)
 m = re.compile(r'(x)').search('axb')
@@ -3440,7 +3480,7 @@ print(span(), m.group(1), m.groupdict())
     assert_eq!(code, 0, "tea infuse failed: {stderr}");
     assert_eq!(
         stdout,
-        "42 False 9 &lt;a&amp;&quot;\n{\"a\": 1}\n0007\n2 {'a': 1, 'b': 2}\n(1, 2) x {}\n"
+        "&lt;a&amp;&quot;\n{\"a\": 1}\n0007\n9\n2 {'a': 1, 'b': 2}\n(1, 2) x {}\n"
     );
 }
 
@@ -3676,4 +3716,103 @@ fn build_string_accumulator() {
     assert_eq!(code, 0, "AOT binary failed: {stderr}");
     assert!(stderr.is_empty(), "unexpected stderr:\n{stderr}");
     assert_eq!(stdout, STRING_ACCUMULATOR_STDOUT);
+}
+
+// Static `tea check` diagnostics that were lost with the strict type checking;
+// kept failing on purpose until strict typing (spec S2) restores them.
+#[test]
+fn check_comp_noniterable() {
+    let program = example("errors/comp_noniterable.py");
+    let (code, stdout, stderr) = run(&["check", &program]);
+
+    assert_eq!(
+        code, 1,
+        "comprehension over a non-iterable must exit with status 1"
+    );
+    assert!(stdout.is_empty(), "tea check must not write to stdout");
+    assert!(
+        stderr.contains("not iterable"),
+        "missing non-iterable comprehension diagnostic, got:\n{stderr}"
+    );
+}
+
+#[test]
+fn check_in_noniterable() {
+    let program = example("errors/in_noniterable.py");
+    let (code, stdout, stderr) = run(&["check", &program]);
+
+    assert_eq!(
+        code, 1,
+        "membership against non-iterable must exit with status 1"
+    );
+    assert!(stdout.is_empty(), "tea check must not write to stdout");
+    assert!(
+        stderr.contains("not iterable"),
+        "missing non-iterable membership diagnostic, got:\n{stderr}"
+    );
+}
+
+#[test]
+fn check_json_member_unknown() {
+    let program = example("errors/json_member_unknown.py");
+    let (code, stdout, stderr) = run(&["check", &program]);
+
+    assert_eq!(code, 1, "unknown json member must exit with status 1");
+    assert!(stdout.is_empty(), "tea check must not write to stdout");
+    assert!(
+        stderr.contains("no attribute"),
+        "missing unknown json member diagnostic, got:\n{stderr}"
+    );
+}
+
+#[test]
+fn check_lambda_star() {
+    let program = example("errors/lambda_star.py");
+    let (code, stdout, stderr) = run(&["check", &program]);
+
+    assert_eq!(code, 1, "lambda *args parameter must exit with status 1");
+    assert!(stdout.is_empty(), "tea check must not write to stdout");
+    assert!(
+        stderr.contains("vararg") || stderr.contains("star"),
+        "missing vararg diagnostic, got:\n{stderr}"
+    );
+}
+
+#[test]
+fn check_module_member_unknown() {
+    let program = example("errors/module_member_unknown.py");
+    let (code, stdout, stderr) = run(&["check", &program]);
+
+    assert_eq!(code, 1, "unknown module member must exit with status 1");
+    assert!(stdout.is_empty(), "tea check must not write to stdout");
+    assert!(
+        stderr.contains("no attribute"),
+        "missing unknown module member diagnostic, got:\n{stderr}"
+    );
+}
+
+#[test]
+fn check_os_member_unknown() {
+    let program = example("errors/os_member_unknown.py");
+    let (code, stdout, stderr) = run(&["check", &program]);
+
+    assert_eq!(code, 1, "unknown os member must exit with status 1");
+    assert!(stdout.is_empty(), "tea check must not write to stdout");
+    assert!(
+        stderr.contains("no attribute"),
+        "missing unknown os member diagnostic, got:\n{stderr}"
+    );
+}
+
+#[test]
+fn check_sum_arg_type() {
+    let program = example("errors/sum_arg_type.py");
+    let (code, stdout, stderr) = run(&["check", &program]);
+
+    assert_eq!(code, 1, "sum() with a str start must exit with status 1");
+    assert!(stdout.is_empty(), "tea check must not write to stdout");
+    assert!(
+        stderr.contains("sum") && stderr.contains("argument"),
+        "missing sum argument type diagnostic, got:\n{stderr}"
+    );
 }

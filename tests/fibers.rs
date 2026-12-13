@@ -166,8 +166,8 @@ print(sum(gen(5), 10))
     assert_eq!(stdout, "[0, 1, 2, 3]\n6\n20\n");
 }
 
+#[ignore = "hydro bug: HB-7, see docs/HYDRO_FINDINGS.md"]
 #[test]
-#[ignore = "hydro bug: H6, see docs/HYDRO_FINDINGS.md"]
 fn gather_runs_coroutines_concurrently_in_input_order() {
     let source = "\
 import asyncio
@@ -569,7 +569,7 @@ except AttributeError as e:
 }
 
 #[test]
-fn delegating_to_the_running_generator_is_a_value_error() {
+fn delegating_to_the_running_generator_raises_value_error() {
     let source = "\
 def gen(holder):
     yield from holder[0]
@@ -902,8 +902,8 @@ asyncio.run(main())
     assert_eq!(stdout, "1\n5\ndone\nclosed\n99\n");
 }
 
+#[ignore = "hydro bug: HB-6, see docs/HYDRO_FINDINGS.md"]
 #[test]
-#[ignore = "hydro bug: H7, see docs/HYDRO_FINDINGS.md"]
 fn task_group_overlaps_tasks_in_creation_order() {
     let source = "\
 import asyncio
@@ -931,8 +931,8 @@ print(asyncio.run(main()))
     assert_eq!(stdout, "['a', 'b', 'a2', 'b2']\n");
 }
 
+#[ignore = "hydro bug: HB-6, see docs/HYDRO_FINDINGS.md"]
 #[test]
-#[ignore = "hydro bug: H7, see docs/HYDRO_FINDINGS.md"]
 fn task_group_cancels_siblings_and_propagates_the_error() {
     let source = "\
 import asyncio
@@ -949,13 +949,14 @@ async def boom():
     raise ValueError('boom')
 
 async def main():
+    caught = 'missed'
     try:
         async with asyncio.TaskGroup() as tg:
             tg.create_task(slow())
             tg.create_task(boom())
-    except ValueError:
-        return 'caught'
-    return 'missed'
+    except* ValueError:
+        caught = 'caught'
+    return caught
 
 print(asyncio.run(main()))
 print(seen)
@@ -1031,8 +1032,8 @@ fn expected_example(name: &str) -> String {
         .expect("expected output file")
 }
 
+#[ignore = "hydro bug: HB-6, see docs/HYDRO_FINDINGS.md"]
 #[test]
-#[ignore = "hydro bug: H7, see docs/HYDRO_FINDINGS.md"]
 fn async_examples_match_cpython_expected_output() {
     for name in ["generators_async.txt", "async_generators.txt"] {
         let source = name.replace(".txt", ".py");
@@ -1042,8 +1043,8 @@ fn async_examples_match_cpython_expected_output() {
     }
 }
 
+#[ignore = "hydro bug: HB-6, see docs/HYDRO_FINDINGS.md"]
 #[test]
-#[ignore = "hydro bug: H7, see docs/HYDRO_FINDINGS.md"]
 fn async_examples_run_under_aot() {
     if !runtime_lib_present() {
         eprintln!("skipping async_examples_run_under_aot: libhydro_runtime.a not found");

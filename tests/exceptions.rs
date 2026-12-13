@@ -102,8 +102,6 @@ print(G.__name__)
 ";
     let (code, stdout, stderr) = run_source("exception_class_inheritance", source);
     assert_eq!(code, 0, "stderr:\n{stderr}");
-    // Classes defined by the script report `__main__` in their repr, as in
-    // CPython.
     assert_eq!(
         stdout,
         "E F\n<class '__main__.E'>\nTrue True False\nE:E\n7\nG\n"

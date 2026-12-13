@@ -6,7 +6,8 @@
 //! stdout, and then drives a second, failing program to prove the module
 //! surfaces its native error instead of returning a silent default. No test
 //! depends on a CPython source tree; float results are checked with an
-//! epsilon, and the seeded `random` values match CPython 3.14.9's stream.
+//! epsilon, and the seeded `random` values follow CPython's Mersenne Twister
+//! stream.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -141,8 +142,8 @@ True True
 True
 "##;
 
-/// A negative `sqrt` must raise `ValueError` with CPython 3.14's message; a
-/// non-number argument must raise the native `TypeError`.
+/// A negative `sqrt` must raise `ValueError`; a non-number argument must raise
+/// the native `TypeError`.
 const MATH_DOMAIN_PROGRAM: &str = r##"import math
 
 math.sqrt(-1)
@@ -228,8 +229,8 @@ fn time_clocks_advance_and_sleep_blocks() {
 // random
 // -------------------------------------------------------------------------
 
-/// The expected values follow CPython 3.14.9's seeded `random` stream; the
-/// same seed in two independent generators must reproduce them exactly.
+/// The expected integers are CPython's Mersenne Twister stream for seed 2026;
+/// the same seed in two independent generators must reproduce them exactly.
 const RANDOM_PROGRAM: &str = r##"import random
 
 first = random.Random(2026)
@@ -443,16 +444,14 @@ fn re_search_groups_sub_split_and_compile() {
 }
 
 #[test]
-#[ignore = "hydro bug: H8, see docs/HYDRO_FINDINGS.md"]
+#[ignore = "hydro bug: HB-12, see docs/HYDRO_FINDINGS.md"]
 fn re_invalid_pattern_raises_pattern_error() {
     let dir = TestDir::new("re-invalid");
-    // CPython 3.14 raises `re.PatternError` (formerly `re.error`); Hydro
-    // currently raises a bare `Exception: unclosed group`.
     assert_failure(
         &dir,
         "re_invalid.py",
         RE_INVALID_PROGRAM,
-        "re.PatternError: missing ), unterminated subpattern",
+        "re.PatternError: missing ), unterminated subpattern at position 0",
     );
 }
 
@@ -541,7 +540,7 @@ fn os_path_and_pathlib_filesystem_operations() {
         &dir,
         "os_remove_missing.py",
         OS_REMOVE_FAILING_PROGRAM,
-        "FileNotFoundError: [Errno 2] No such file or directory",
+        "FileNotFoundError: [Errno 2] No such file or directory:",
     );
 }
 
@@ -610,7 +609,7 @@ True
 
 const IO_CSV_FAILING_PROGRAM: &str = r##"import csv
 
-csv.reader(None)
+csv.reader(5)
 "##;
 
 #[test]
@@ -632,6 +631,6 @@ fn io_and_csv_roundtrip_text_files() {
         &dir,
         "csv_invalid_target.py",
         IO_CSV_FAILING_PROGRAM,
-        "TypeError: 'NoneType' object is not iterable",
+        "TypeError: 'int' object is not iterable",
     );
 }

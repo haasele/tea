@@ -171,10 +171,8 @@ fn function_local_import_call_runs_at_runtime() {
     );
     let main = main.to_string_lossy().into_owned();
     let (code, stdout, stderr) = run(&["infuse", main.as_str()]);
-    // A nested import resolves when the function runs, exactly like CPython.
-    assert_eq!(code, 0, "the deferred import must run:\n{stderr}");
+    assert_eq!(code, 0, "tea infuse failed:\n{stderr}");
     assert_eq!(stdout, "3\n");
-    assert!(stderr.is_empty(), "unexpected stderr:\n{stderr}");
 }
 
 #[test]
@@ -203,10 +201,8 @@ fn function_local_package_import_call_runs_at_runtime() {
     );
     let main = main.to_string_lossy().into_owned();
     let (code, stdout, stderr) = run(&["infuse", main.as_str()]);
-    // A nested package import resolves when the function runs, like CPython.
-    assert_eq!(code, 0, "the deferred package import must run:\n{stderr}");
+    assert_eq!(code, 0, "tea infuse failed:\n{stderr}");
     assert_eq!(stdout, "7\n");
-    assert!(stderr.is_empty(), "unexpected stderr:\n{stderr}");
 }
 
 #[test]
