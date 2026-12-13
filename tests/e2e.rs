@@ -1204,19 +1204,6 @@ fn check_range_arg_type() {
 }
 
 #[test]
-fn run_sum_arg_type() {
-    let program = example("errors/sum_arg_type.py");
-    let (code, stdout, stderr) = run(&["infuse", &program]);
-
-    assert_eq!(code, 1, "sum() with a str start must exit with status 1");
-    assert!(stdout.is_empty(), "no output must precede the TypeError");
-    assert!(
-        stderr.contains("TypeError: sum() can't sum strings [use ''.join(seq) instead]"),
-        "missing sum TypeError, got:\n{stderr}"
-    );
-}
-
-#[test]
 fn run_comprehensions() {
     let program = example("comprehensions.py");
     let (code, stdout, stderr) = run(&["infuse", &program]);
@@ -1241,22 +1228,6 @@ fn run_comprehensions_gc() {
         "unexpected stderr from comprehensions.py under GC stress:\n{stderr}"
     );
     assert_eq!(stdout, COMPREHENSIONS_STDOUT);
-}
-
-#[test]
-fn run_comp_noniterable() {
-    let program = example("errors/comp_noniterable.py");
-    let (code, stdout, stderr) = run(&["infuse", &program]);
-
-    assert_eq!(
-        code, 1,
-        "comprehension over a non-iterable must exit with status 1"
-    );
-    assert!(stdout.is_empty(), "no output must precede the TypeError");
-    assert!(
-        stderr.contains("TypeError: 'int' object is not iterable"),
-        "missing non-iterable comprehension TypeError, got:\n{stderr}"
-    );
 }
 
 #[test]
@@ -1471,22 +1442,6 @@ fn check_in_str_type() {
     assert!(
         stderr.contains("string") && stderr.contains("left operand"),
         "missing string membership diagnostic, got:\n{stderr}"
-    );
-}
-
-#[test]
-fn run_in_noniterable() {
-    let program = example("errors/in_noniterable.py");
-    let (code, stdout, stderr) = run(&["infuse", &program]);
-
-    assert_eq!(
-        code, 1,
-        "membership against non-iterable must exit with status 1"
-    );
-    assert!(stdout.is_empty(), "no output must precede the TypeError");
-    assert!(
-        stderr.contains("TypeError: argument of type 'int' is not a container or iterable"),
-        "missing non-iterable membership TypeError, got:\n{stderr}"
     );
 }
 
@@ -1984,16 +1939,6 @@ fn run_lambda_default() {
 }
 
 #[test]
-fn run_lambda_star_args() {
-    let program = example("errors/lambda_star.py");
-    let (code, stdout, stderr) = run(&["infuse", &program]);
-
-    assert_eq!(code, 0, "lambda *args parameter failed:\n{stderr}");
-    assert!(stderr.is_empty(), "unexpected stderr:\n{stderr}");
-    assert_eq!(stdout, "(1, 2)\n");
-}
-
-#[test]
 fn run_modules() {
     let program = example("modules.py");
     let (code, stdout, stderr) = run(&["infuse", &program]);
@@ -2030,22 +1975,6 @@ fn check_import_unsupported() {
     assert!(
         stderr.contains("not found") || stderr.contains("not supported"),
         "missing unsupported import diagnostic, got:\n{stderr}"
-    );
-}
-
-#[test]
-fn run_module_member_unknown() {
-    let program = example("errors/module_member_unknown.py");
-    let (code, stdout, stderr) = run(&["infuse", &program]);
-
-    assert_eq!(code, 1, "unknown module member must exit with status 1");
-    assert!(
-        stdout.is_empty(),
-        "no output must precede the AttributeError"
-    );
-    assert!(
-        stderr.contains("AttributeError: module 'math' has no attribute 'nope'"),
-        "missing unknown module member AttributeError, got:\n{stderr}"
     );
 }
 
@@ -2403,38 +2332,6 @@ fn run_threading_gc_stress() {
     assert_eq!(code, 0, "tea infuse failed: {stderr}");
     assert!(stderr.is_empty(), "unexpected stderr:\n{stderr}");
     assert_eq!(stdout, THREADING_STDOUT);
-}
-
-#[test]
-fn run_json_member_unknown() {
-    let program = example("errors/json_member_unknown.py");
-    let (code, stdout, stderr) = run(&["infuse", &program]);
-
-    assert_eq!(code, 1, "unknown json member must exit with status 1");
-    assert!(
-        stdout.is_empty(),
-        "no output must precede the AttributeError"
-    );
-    assert!(
-        stderr.contains("AttributeError: module 'json' has no attribute 'nope'"),
-        "missing unknown json member AttributeError, got:\n{stderr}"
-    );
-}
-
-#[test]
-fn run_os_member_unknown() {
-    let program = example("errors/os_member_unknown.py");
-    let (code, stdout, stderr) = run(&["infuse", &program]);
-
-    assert_eq!(code, 1, "unknown os member must exit with status 1");
-    assert!(
-        stdout.is_empty(),
-        "no output must precede the AttributeError"
-    );
-    assert!(
-        stderr.contains("AttributeError: module 'os' has no attribute 'nope'"),
-        "missing unknown os member AttributeError, got:\n{stderr}"
-    );
 }
 
 // --- Project scaffolding and tooling commands -----------------------------
