@@ -444,7 +444,6 @@ fn re_search_groups_sub_split_and_compile() {
 }
 
 #[test]
-#[ignore = "hydro bug: HB-12, see docs/HYDRO_FINDINGS.md"]
 fn re_invalid_pattern_raises_pattern_error() {
     let dir = TestDir::new("re-invalid");
     assert_failure(

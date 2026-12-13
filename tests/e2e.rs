@@ -2268,7 +2268,6 @@ fn run_files() {
 }
 
 #[test]
-#[ignore = "hydro bug: HB-1, see docs/HYDRO_FINDINGS.md"]
 fn run_spawn() {
     let program = example("spawn.py");
     let (code, stdout, stderr) = run(&["infuse", &program]);
@@ -2299,7 +2298,6 @@ fn run_pool_spawn() {
 }
 
 #[test]
-#[ignore = "hydro bug: HB-1, see docs/HYDRO_FINDINGS.md"]
 fn run_spawn_gc_stress() {
     let program = example("spawn.py");
     let (code, stdout, stderr) =
@@ -2311,7 +2309,6 @@ fn run_spawn_gc_stress() {
 }
 
 #[test]
-#[ignore = "hydro bug: HB-1, see docs/HYDRO_FINDINGS.md"]
 fn run_multiprocessing() {
     let program = example("multiprocessing.py");
     let (code, stdout, stderr) = run(&["infuse", &program]);
