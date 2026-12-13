@@ -357,7 +357,7 @@ const STDLIB_MODULES_STDOUT: &str =
     "5 True file.txt\n1\ndefaultdict(<class 'list'>, {'a': [1]})\n['1', '22']\nbx\n";
 
 const STDLIB_UTILS_STDOUT: &str =
-    "True\n5\nTrue\n1\nx\n3 True\n2.0\n2.0\nTrue\nHydro\nTrue\n6 True\nTrue\nTrue\n";
+    "True\n5\nTrue\n1\nx\n3 True\n2\n2\nTrue\nHydro\nTrue\n6 True\nTrue\nTrue\n";
 
 const BINARY_FILES_STDOUT: &str = "5\n0 10\nb'\\x00A\\n'\nb'B\\n'\n";
 

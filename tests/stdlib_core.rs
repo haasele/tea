@@ -383,7 +383,7 @@ fn json_roundtrips_files_and_options() {
         &dir,
         "json_invalid.py",
         JSON_INVALID_PROGRAM,
-        "ValueError: Expecting value",
+        "JSONDecodeError: Expecting value",
     );
 }
 
