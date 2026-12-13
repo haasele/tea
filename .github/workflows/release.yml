@@ -160,8 +160,8 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          # The tag is the release version (without the leading `v`); a build
-          # without it falls back to the workspace manifest version.
+          # The tag is the release version (without the leading `v`); `tea --version`
+          # and `tea upgrade` compare against it.
           TEA_RELEASE_VERSION="${TAG#v}" cargo build --release --locked
 
       - name: Smoke test
