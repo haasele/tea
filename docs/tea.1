@@ -389,17 +389,21 @@ Only Linux x86_64 builds are published.
 Report the C compiler, the runtime static library and the workspace the CLI
 will use.
 .TP
-.B completions \fIshell\fR
-Print a completion script for
-.I shell
-on stdout.
+.B completions \fIshell\fR [\fB\-\-print\fR]
+Install the completion script for
+.IR shell .
+With
+.B \-\-print
+the script goes to stdout instead.
 .I shell
 is one of
 .BR bash ,
 .B zsh
 or
 .BR fish .
-The script is static and self\-contained.
+bash and zsh get the script under ~/.local/share/tea/completions plus one
+marked block in ~/.bashrc or ~/.zshrc (replaced on re\-run); fish needs no rc
+edit.
 .TP
 .B help
 .TQ

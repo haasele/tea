@@ -1,79 +1,272 @@
-//! `tea completions`: print a shell completion script on stdout.
+//! `tea completions <shell>`: install a shell completion script (`--print`
+//! writes it to stdout instead).
 //!
 //! The scripts are static: they are generated once here, so `tea completions`
 //! stays deterministic and dependency-free. Every subcommand and option in the
 //! help overview is covered.
 
+use std::env;
 use std::ffi::OsString;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use crate::cli::{CliError, CliResult};
 
-/// Shells with a bundled completion script, in documentation order.
-const SHELLS: [&str; 3] = ["bash", "zsh", "fish"];
+const START_MARK: &str = "# >>> tea completions >>>";
+const END_MARK: &str = "# <<< tea completions <<<";
 
-fn supported_shells() -> String {
-    SHELLS.join(", ")
-}
-
-fn usage_error(message: String) -> CliError {
-    CliError::usage(format!(
-        "{message}\nsupported shells: {}",
-        supported_shells()
-    ))
-}
-
-/// The bundled shell named by `$SHELL` (`/usr/bin/zsh` -> `zsh`), if any.
-fn detect_shell() -> Option<&'static str> {
-    let value = std::env::var_os("SHELL")?;
-    let name = std::path::Path::new(&value)
-        .file_name()?
-        .to_string_lossy()
-        .into_owned();
-    SHELLS.iter().copied().find(|shell| *shell == name)
-}
-
-pub(crate) fn cmd_completions(args: &[OsString]) -> CliResult {
-    let (shell, extra) = match args {
-        [] => match detect_shell() {
-            Some(shell) => {
-                eprintln!("tea: completions: using {shell} (from $SHELL)");
-                (std::borrow::Cow::Borrowed(shell), None)
-            }
-            None => {
-                return Err(usage_error(String::from(
-                    "tea: completions: missing shell (name one, or run from bash, zsh or fish \
-                     so $SHELL can be used)",
-                )))
-            }
-        },
-        [shell, rest @ ..] => (shell.to_string_lossy(), rest.first()),
-    };
-    if let Some(extra) = extra {
-        return Err(usage_error(format!(
-            "tea: completions: unexpected argument '{}'",
-            extra.to_string_lossy()
-        )));
+fn usage_error(problem: Option<String>) -> CliError {
+    let mut message = String::new();
+    if let Some(problem) = problem {
+        message.push_str(&problem);
+        message.push('\n');
     }
+    message.push_str(
+        "please specify your shell (bash, zsh, fish)\n  usage:   tea completions <shell>\n  example: tea completions bash",
+    );
+    CliError::new(2, message)
+}
 
-    let script = match shell.as_ref() {
+/// `tea completions <shell>` installs the completion script for the shell;
+/// `--print` writes the script to stdout instead (for packaging).
+pub(crate) fn cmd_completions(args: &[OsString]) -> CliResult {
+    let mut print = false;
+    let mut shell: Option<String> = None;
+    for argument in args {
+        let argument = argument.to_string_lossy();
+        if argument == "--print" {
+            print = true;
+        } else if shell.is_none() {
+            shell = Some(argument.into_owned());
+        } else {
+            return Err(usage_error(Some(format!(
+                "tea: completions: unexpected argument '{argument}'"
+            ))));
+        }
+    }
+    let Some(shell) = shell else {
+        return Err(usage_error(None));
+    };
+    let script = match shell.as_str() {
         "bash" => BASH,
         "zsh" => ZSH,
         "fish" => FISH,
         other => {
-            return Err(usage_error(format!(
+            return Err(usage_error(Some(format!(
                 "tea: completions: unsupported shell '{other}'"
-            )))
+            ))))
         }
     };
-    print!("{script}");
+    if print {
+        print!("{script}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let home = env::var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| CliError::new(1, "tea: completions: HOME is not set"))?;
+    let xdg_data = env::var_os("XDG_DATA_HOME")
+        .filter(|value| Path::new(value).is_absolute())
+        .map(PathBuf::from);
+    let xdg_config = env::var_os("XDG_CONFIG_HOME")
+        .filter(|value| Path::new(value).is_absolute())
+        .map(PathBuf::from);
+    let zdotdir = env::var_os("ZDOTDIR")
+        .filter(|value| Path::new(value).is_absolute())
+        .map(PathBuf::from);
+    let report = install(
+        &shell,
+        script,
+        &Locations {
+            home,
+            xdg_data,
+            xdg_config,
+            zdotdir,
+        },
+    )
+    .map_err(|error| CliError::new(1, format!("tea: completions: {error}")))?;
+    println!("{report}");
     Ok(ExitCode::SUCCESS)
+}
+
+struct Locations {
+    home: PathBuf,
+    xdg_data: Option<PathBuf>,
+    xdg_config: Option<PathBuf>,
+    zdotdir: Option<PathBuf>,
+}
+
+impl Locations {
+    fn data_dir(&self) -> PathBuf {
+        self.xdg_data
+            .clone()
+            .unwrap_or_else(|| self.home.join(".local").join("share"))
+            .join("tea")
+            .join("completions")
+    }
+
+    fn config_dir(&self) -> PathBuf {
+        self.xdg_config
+            .clone()
+            .unwrap_or_else(|| self.home.join(".config"))
+    }
+}
+
+fn install(shell: &str, script: &str, locations: &Locations) -> Result<String, String> {
+    match shell {
+        "fish" => {
+            // fish loads `completions/<command>.fish` on demand: no rc edit.
+            let target = locations.config_dir().join("fish/completions/tea.fish");
+            write_file(&target, script)?;
+            Ok(format!(
+                "installed fish completions: {}\nopen a new fish session to use them",
+                target.display()
+            ))
+        }
+        "zsh" => {
+            let target = locations.data_dir().join("_tea");
+            write_file(&target, script)?;
+            let rc = locations
+                .zdotdir
+                .clone()
+                .unwrap_or_else(|| locations.home.clone())
+                .join(".zshrc");
+            let block = format!(
+                "{START_MARK}\nif [ -f \"{path}\" ]; then\n  (( $+functions[compdef] )) || {{ autoload -Uz compinit && compinit; }}\n  source \"{path}\"\nfi\n{END_MARK}\n",
+                path = target.display()
+            );
+            let changed = ensure_block(&rc, &block)?;
+            Ok(format!(
+                "installed zsh completions: {}\n{} {}\nrestart your shell or run: exec zsh",
+                target.display(),
+                if changed {
+                    "updated"
+                } else {
+                    "already set up in"
+                },
+                rc.display()
+            ))
+        }
+        _ => {
+            let target = locations.data_dir().join("tea.bash");
+            write_file(&target, script)?;
+            let rc = locations.home.join(".bashrc");
+            let block = format!(
+                "{START_MARK}\n[ -f \"{path}\" ] && . \"{path}\"\n{END_MARK}\n",
+                path = target.display()
+            );
+            let changed = ensure_block(&rc, &block)?;
+            Ok(format!(
+                "installed bash completions: {}\n{} {}\nrestart your shell or run: source {}",
+                target.display(),
+                if changed {
+                    "updated"
+                } else {
+                    "already set up in"
+                },
+                rc.display(),
+                rc.display()
+            ))
+        }
+    }
+}
+
+fn write_file(path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create '{}': {error}", parent.display()))?;
+    }
+    fs::write(path, content).map_err(|error| format!("cannot write '{}': {error}", path.display()))
+}
+
+/// Puts `block` into the rc file, replacing an earlier tea block. Returns
+/// whether the file changed.
+fn ensure_block(rc: &Path, block: &str) -> Result<bool, String> {
+    let existing = match fs::read_to_string(rc) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!("cannot read '{}': {error}", rc.display())),
+    };
+    let updated = match (existing.find(START_MARK), existing.find(END_MARK)) {
+        (Some(start), Some(end)) if end > start => {
+            let end = end + END_MARK.len();
+            let end = if existing[end..].starts_with('\n') {
+                end + 1
+            } else {
+                end
+            };
+            format!("{}{}{}", &existing[..start], block, &existing[end..])
+        }
+        _ => {
+            let mut text = existing.clone();
+            if !text.is_empty() && !text.ends_with('\n') {
+                text.push('\n');
+            }
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(block);
+            text
+        }
+    };
+    if updated == existing {
+        return Ok(false);
+    }
+    write_file(rc, &updated)?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = env::temp_dir().join(format!("tea-completions-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn locations(home: &Path) -> Locations {
+        Locations {
+            home: home.to_path_buf(),
+            xdg_data: None,
+            xdg_config: None,
+            zdotdir: None,
+        }
+    }
+
+    #[test]
+    fn zsh_install_is_idempotent_and_keeps_existing_rc_content() {
+        let home = temp("zsh");
+        fs::write(home.join(".zshrc"), "export A=1").unwrap();
+        let first = install("zsh", "script", &locations(&home)).unwrap();
+        assert!(first.contains("updated"), "{first}");
+        let rc = fs::read_to_string(home.join(".zshrc")).unwrap();
+        assert!(rc.starts_with("export A=1\n"), "{rc}");
+        assert_eq!(rc.matches(START_MARK).count(), 1);
+        let second = install("zsh", "script", &locations(&home)).unwrap();
+        assert!(second.contains("already set up"), "{second}");
+        assert_eq!(fs::read_to_string(home.join(".zshrc")).unwrap(), rc);
+        assert!(home.join(".local/share/tea/completions/_tea").is_file());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn fish_install_needs_no_rc_edit() {
+        let home = temp("fish");
+        install("fish", "script", &locations(&home)).unwrap();
+        assert!(home.join(".config/fish/completions/tea.fish").is_file());
+        assert!(!home.join(".bashrc").exists());
+        let _ = fs::remove_dir_all(&home);
+    }
 }
 
 const BASH: &str = r#"# bash completion for tea (generated by `tea completions bash`).
 #
-# Install:  tea completions bash > /etc/bash_completion.d/tea
-#       or: source <(tea completions bash)
+# Install:  tea completions bash
 #
 # commands: new init check run infuse steep brew flavors build test pytest fmt
 #           lint clean install doctor gc repl add remove sync lock update upgrade
@@ -207,7 +400,7 @@ complete -F _tea tea
 const ZSH: &str = r#"#compdef tea
 # zsh completion for tea (generated by `tea completions zsh`).
 #
-# Install: tea completions zsh > "${fpath[1]}/_tea"
+# Install: tea completions zsh
 #
 # commands: new init check run infuse steep brew flavors build test pytest fmt
 #           lint clean install doctor gc repl add remove sync lock update upgrade
@@ -244,7 +437,7 @@ _tea() {
         'lock:update the lockfile with uv'
         'update:upgrade project dependencies and sync'
         'upgrade:upgrade the tea binary itself'
-        'completions:print a shell completion script'
+        'completions:install shell completions'
         'help:show help'
     )
     options=(--json --color --no-color --verbose --quiet --flavor --merge --show --no-echo --no-banner --target --no-ui --stats --use-hydro-semantics --dry-run --no-sync --beta --force --check --help -h --version -V)
@@ -413,7 +606,7 @@ fi
 
 const FISH: &str = r#"# fish completion for tea (generated by `tea completions fish`).
 #
-# Install: tea completions fish > ~/.config/fish/completions/tea.fish
+# Install: tea completions fish
 #
 # commands: new init check run infuse steep brew flavors build test pytest fmt
 #           lint clean install doctor gc repl add remove sync lock update upgrade
@@ -452,7 +645,7 @@ complete -c tea -n "not __fish_seen_subcommand_from $hydro_commands" -a sync -d 
 complete -c tea -n "not __fish_seen_subcommand_from $hydro_commands" -a lock -d 'update the lockfile with uv'
 complete -c tea -n "not __fish_seen_subcommand_from $hydro_commands" -a update -d 'upgrade project dependencies and sync'
 complete -c tea -n "not __fish_seen_subcommand_from $hydro_commands" -a upgrade -d 'upgrade the tea binary itself'
-complete -c tea -n "not __fish_seen_subcommand_from $hydro_commands" -a completions -d 'print a shell completion script'
+complete -c tea -n "not __fish_seen_subcommand_from $hydro_commands" -a completions -d 'install shell completions'
 complete -c tea -n "not __fish_seen_subcommand_from $hydro_commands" -a help -d 'show help'
 
 complete -c tea -s h -l help -d 'show help'

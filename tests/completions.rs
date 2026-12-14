@@ -88,7 +88,7 @@ fn assert_script_complete(shell: &str, script: &str) {
 
 #[test]
 fn completions_bash_script() {
-    let (code, stdout, stderr) = run(&["completions", "bash"]);
+    let (code, stdout, stderr) = run(&["completions", "bash", "--print"]);
     assert_eq!(code, 0, "stderr: {stderr}");
     assert!(stdout.contains("complete -F _tea tea"), "stdout: {stdout}");
     assert!(stdout.contains("compgen"), "stdout: {stdout}");
@@ -97,7 +97,7 @@ fn completions_bash_script() {
 
 #[test]
 fn completions_zsh_script() {
-    let (code, stdout, stderr) = run(&["completions", "zsh"]);
+    let (code, stdout, stderr) = run(&["completions", "zsh", "--print"]);
     assert_eq!(code, 0, "stderr: {stderr}");
     assert!(stdout.starts_with("#compdef tea"), "stdout: {stdout}");
     assert!(stdout.contains("compdef _tea tea"), "stdout: {stdout}");
@@ -106,7 +106,7 @@ fn completions_zsh_script() {
 
 #[test]
 fn completions_fish_script() {
-    let (code, stdout, stderr) = run(&["completions", "fish"]);
+    let (code, stdout, stderr) = run(&["completions", "fish", "--print"]);
     assert_eq!(code, 0, "stderr: {stderr}");
     assert!(stdout.contains("complete -c tea"), "stdout: {stdout}");
     assert_script_complete("fish", &stdout);
@@ -126,43 +126,45 @@ fn completions_unknown_shell_is_a_usage_error() {
     }
 }
 
-fn run_with_shell(shell: Option<&str>) -> (i32, String, String) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_tea"));
-    command.arg("completions").env_remove("SHELL");
-    if let Some(shell) = shell {
-        command.env("SHELL", shell);
-    }
-    let output: Output = command.output().expect("run tea");
-    (
-        output.status.code().unwrap_or(-1),
-        String::from_utf8_lossy(&output.stdout).into_owned(),
-        String::from_utf8_lossy(&output.stderr).into_owned(),
-    )
-}
-
 #[test]
-fn completions_without_a_shell_use_dollar_shell() {
-    let (code, stdout, stderr) = run_with_shell(Some("/usr/bin/zsh"));
-    assert_eq!(code, 0, "stderr: {stderr}");
-    assert!(stdout.contains("#compdef tea"), "{stdout}");
-    assert!(stderr.contains("using zsh"), "stderr: {stderr}");
-}
-
-#[test]
-fn completions_with_an_unknown_dollar_shell_are_a_usage_error() {
-    let (code, _, stderr) = run_with_shell(Some("/bin/tcsh"));
+fn completions_missing_shell_asks_for_one_without_the_overview() {
+    let (code, stdout, stderr) = run(&["completions"]);
     assert_eq!(code, 2, "stderr: {stderr}");
-    assert!(stderr.contains("missing shell"), "stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(
+        stderr.contains("please specify your shell (bash, zsh, fish)"),
+        "stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("tea completions <shell>"),
+        "stderr: {stderr}"
+    );
+    assert!(stderr.contains("tea completions bash"), "stderr: {stderr}");
+    assert!(!stderr.contains("Global options"), "stderr: {stderr}");
+    assert!(!stderr.contains("Usage: tea <COMMAND>"), "stderr: {stderr}");
 }
 
 #[test]
-fn completions_missing_shell_is_a_usage_error() {
-    let (code, _, stderr) = run_with_shell(None);
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert!(stderr.contains("missing shell"), "stderr: {stderr}");
-    for shell in ["bash", "zsh", "fish"] {
-        assert!(stderr.contains(shell), "stderr: {stderr}");
-    }
+fn completions_install_writes_files_under_home() {
+    let home = std::env::temp_dir().join(format!("tea-completions-home-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_tea"))
+        .args(["completions", "zsh"])
+        .env("HOME", &home)
+        .env_remove("XDG_DATA_HOME")
+        .env_remove("ZDOTDIR")
+        .output()
+        .expect("run tea");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "stderr: {stderr}");
+    assert!(
+        home.join(".local/share/tea/completions/_tea").is_file(),
+        "script missing"
+    );
+    let rc = std::fs::read_to_string(home.join(".zshrc")).unwrap();
+    assert!(rc.contains("tea completions"), "{rc}");
+    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]

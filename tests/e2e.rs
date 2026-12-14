@@ -3654,15 +3654,13 @@ fn check_json_member_unknown() {
 
 #[test]
 fn check_lambda_star() {
+    // `lambda *args` is supported by Hydro now; the example used to be an
+    // unsupported-feature fixture.
     let program = example("errors/lambda_star.py");
     let (code, stdout, stderr) = run(&["check", &program]);
 
-    assert_eq!(code, 1, "lambda *args parameter must exit with status 1");
+    assert_eq!(code, 0, "lambda *args must type-check, got:\n{stderr}");
     assert!(stdout.is_empty(), "tea check must not write to stdout");
-    assert!(
-        stderr.contains("vararg") || stderr.contains("star"),
-        "missing vararg diagnostic, got:\n{stderr}"
-    );
 }
 
 #[test]

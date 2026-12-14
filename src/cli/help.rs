@@ -759,12 +759,19 @@ const CMD_DOCTOR: Command = Command {
 
 const CMD_COMPLETIONS: Command = Command {
     name: "completions",
-    summary: "print a shell completion script",
-    usage: "tea completions `<shell>`",
-    about: "Print a completion script for bash, zsh or fish on stdout.",
-    options: &[OPT_HELP],
+    summary: "install shell completions",
+    usage: "tea completions `<shell>` [--print]",
+    about: "Install the completion script for bash, zsh or fish.",
+    options: &[
+        OptionRow {
+            flags: "--print",
+            description: "write the script to stdout instead of installing it",
+        },
+        OPT_HELP,
+    ],
     notes: &[
-        "Supported shells: `bash`, `zsh` and `fish`; the script is static and self-contained.",
+        "Example: `tea completions bash`. Supported shells: `bash`, `zsh` and `fish`.",
+        "bash and zsh get the script under `~/.local/share/tea/completions` and one marked block in `~/.bashrc` / `~/.zshrc` (replaced on re-run); fish needs no rc edit (`~/.config/fish/completions/tea.fish`).",
     ],
 };
 
