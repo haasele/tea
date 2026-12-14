@@ -244,7 +244,7 @@ const BUILTINS_STDOUT: &str = "range(0, 5) 5 [0, 1, 2, 3, 4] 10\n\
      z\n\
      ord ord() expected a character, but string of length 2 found\n\
      chr chr() arg not in range(0x110000)\n\
-     chr chr() arg cannot be a surrogate code point\n\
+     chr 'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed\n\
      walrus 10\n\
      10\n\
      loop 1\n\
@@ -1133,7 +1133,6 @@ fn run_sets_gc() {
 // CPython 3.14 returns a lone surrogate and raises UnicodeEncodeError only when
 // printing it, so that example is not CPython-accurate either.
 #[test]
-#[ignore = "hydro bug: HB-3, see docs/HYDRO_FINDINGS.md"]
 fn run_builtins() {
     let builtins = example("builtins.py");
     let (code, stdout, stderr) = run(&["infuse", &builtins]);
@@ -1147,7 +1146,6 @@ fn run_builtins() {
 }
 
 #[test]
-#[ignore = "hydro bug: HB-3, see docs/HYDRO_FINDINGS.md"]
 fn run_builtins_gc() {
     let builtins = example("builtins.py");
     let (code, stdout, stderr) =
