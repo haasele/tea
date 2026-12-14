@@ -162,7 +162,28 @@ jobs:
           set -euo pipefail
           # The tag is the release version (without the leading `v`); `tea --version`
           # and `tea upgrade` compare against it.
+          # Link the third-party C libraries statically so the released binary
+          # runs on machines without libbz2/libzstd/liblzma/... installed. A
+          # directory that holds only the `.a` archives makes the linker pick
+          # those over the shared objects.
+          static_dir="$RUNNER_TEMP/static-libs"
+          mkdir -p "$static_dir"
+          for lib in bz2 lzma z zstd expat sqlite3 gdbm gdbm_compat; do
+            archive="$(find /usr/lib /usr/lib64 -name "lib${lib}.a" 2>/dev/null | head -n 1)"
+            [ -n "$archive" ] || { echo "missing lib${lib}.a (install the -dev package)"; exit 1; }
+            cp "$archive" "$static_dir/"
+          done
+          # `-lgdbm` again after the declared libraries: the static
+          # gdbm_compat archive needs gdbm symbols that come later on the line.
+          export RUSTFLAGS="${RUSTFLAGS:-} -L native=$static_dir -C link-arg=-lgdbm"
           TEA_RELEASE_VERSION="${TAG#v}" cargo build --release --locked
+
+          unwanted="$(ldd target/release/tea | grep -E 'lib(bz2|lzma|z|zstd|expat|sqlite3|gdbm|gdbm_compat)\.so' || true)"
+          if [ -n "$unwanted" ]; then
+            echo "tea still links shared third-party libraries:"
+            echo "$unwanted"
+            exit 1
+          fi
 
       - name: Smoke test
         if: steps.version.outputs.publish == 'true'

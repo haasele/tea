@@ -195,8 +195,20 @@ elif [ "$beta" -eq 1 ]; then
     )
     [ -n "$tag" ] || die "no releases found at $api_url"
 else
-    fetch "${api_url%/}/latest" "$work/latest.json"
-    tag=$(sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$work/latest.json" | head -n 1)
+    # The unauthenticated GitHub API is rate limited (HTTP 403 for many users
+    # behind one address), so the stable path first asks the plain release page,
+    # which redirects to `.../releases/tag/<tag>`, and only then the API.
+    tag=
+    if [ -z "${TEA_UPDATE_API_URL:-}" ]; then
+        tag=$(
+            curl -fsSI -o /dev/null -w '%{url_effective}' -L "https://github.com/$REPO/releases/latest" 2>/dev/null |
+                sed -n 's#.*/releases/tag/\([^/?#]*\).*#\1#p' | head -n 1
+        ) || tag=
+    fi
+    if [ -z "$tag" ]; then
+        fetch "${api_url%/}/latest" "$work/latest.json"
+        tag=$(sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$work/latest.json" | head -n 1)
+    fi
     [ -n "$tag" ] || die "cannot determine the latest stable release"
 fi
 
