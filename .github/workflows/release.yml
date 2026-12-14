@@ -41,9 +41,9 @@ env:
 jobs:
   tea:
     name: version, build and publish tea (x86_64 Linux)
-    # Build on the oldest supported runner: a Rust binary requires at least the
-    # glibc it was linked against, so the build machine sets the minimum
-    # system the release runs on (glibc 2.35 here).
+    # The binary itself is built in an AlmaLinux 8 container (see the build step):
+    # a Rust binary requires at least the glibc it was linked against, so the
+    # build system sets the minimum the release runs on (glibc 2.28, RHEL 8).
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
@@ -134,72 +134,27 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         run: ln -sfn "$GITHUB_WORKSPACE/hydro-src" ../hydro
 
-      - name: Install native development libraries
-        if: steps.version.outputs.publish == 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libbz2-dev liblzma-dev libgdbm-dev libgdbm-compat-dev \
-            libexpat1-dev libsqlite3-dev zlib1g-dev libzstd-dev libssl-dev
-
-      - name: Install Rust (stable)
-        if: steps.version.outputs.publish == 'true'
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        if: steps.version.outputs.publish == 'true'
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-tea-release-${{ hashFiles('Cargo.lock') }}
-
-      - name: Build tea (embeds the Hydro runtime)
+      - name: Build and smoke-test tea in an AlmaLinux 8 container
         if: steps.version.outputs.publish == 'true'
         shell: bash
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          # The tag is the release version (without the leading `v`); `tea --version`
-          # and `tea upgrade` compare against it.
-          # Link the third-party C libraries statically so the released binary
-          # runs on machines without libbz2/libzstd/liblzma/... installed. A
-          # directory that holds only the `.a` archives makes the linker pick
-          # those over the shared objects.
-          static_dir="$RUNNER_TEMP/static-libs"
-          mkdir -p "$static_dir"
-          for lib in bz2 lzma z zstd expat sqlite3 gdbm gdbm_compat; do
-            archive="$(find /usr/lib /usr/lib64 -name "lib${lib}.a" 2>/dev/null | head -n 1)"
-            [ -n "$archive" ] || { echo "missing lib${lib}.a (install the -dev package)"; exit 1; }
-            cp "$archive" "$static_dir/"
-          done
-          # `-lgdbm` again after the declared libraries: the static
-          # gdbm_compat archive needs gdbm symbols that come later on the line.
-          export RUSTFLAGS="${RUSTFLAGS:-} -L native=$static_dir -C link-arg=-lgdbm"
-          TEA_RELEASE_VERSION="${TAG#v}" cargo build --release --locked
-
-          newest_glibc="$(objdump -T target/release/tea | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -n 1)"
-          echo "newest glibc symbol required: $newest_glibc"
-          [ "$(printf '%s\nGLIBC_2.35\n' "$newest_glibc" | sort -V | tail -n 1)" = "GLIBC_2.35" ] \
-            || { echo "tea needs $newest_glibc, newer than the glibc 2.35 baseline"; exit 1; }
-
-          unwanted="$(ldd target/release/tea | grep -E 'lib(bz2|lzma|z|zstd|expat|sqlite3|gdbm|gdbm_compat)\.so' || true)"
-          if [ -n "$unwanted" ]; then
-            echo "tea still links shared third-party libraries:"
-            echo "$unwanted"
-            exit 1
-          fi
-
-      - name: Smoke test
-        if: steps.version.outputs.publish == 'true'
-        run: |
-          ./target/release/tea --version
-          ./target/release/tea doctor
-          printf 'print("hello from tea release")\n' > "$RUNNER_TEMP/hello.py"
-          ./target/release/tea infuse "$RUNNER_TEMP/hello.py"
+          # The release must run on RHEL 8 (glibc 2.28). A Rust binary needs at
+          # least the glibc it was linked against and the sonames of the system
+          # libraries it was built with, so the build happens on AlmaLinux 8,
+          # a binary clone of RHEL 8 that runs on every newer RHEL-family and
+          # glibc >= 2.28 system.
+          parent="$(dirname "$GITHUB_WORKSPACE")"
+          docker run --rm \
+            -v "$parent":/w \
+            -w "/w/$(basename "$GITHUB_WORKSPACE")" \
+            -e TAG="$TAG" \
+            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+            -e WORKSPACE_NAME="$(basename "$GITHUB_WORKSPACE")" \
+            docker.io/library/almalinux:8 \
+            bash scripts/release-build-el8.sh
 
       - name: Package
         if: steps.version.outputs.publish == 'true'
