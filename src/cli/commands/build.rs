@@ -819,6 +819,64 @@ fn linker_command() -> OsString {
     }
 }
 
+/// Directories searched for the system C libraries the runtime archive needs.
+const LIBRARY_DIRS: [&str; 7] = [
+    "/usr/lib64",
+    "/lib64",
+    "/usr/lib/x86_64-linux-gnu",
+    "/lib/x86_64-linux-gnu",
+    "/usr/lib",
+    "/lib",
+    "/usr/local/lib",
+];
+
+/// Linker flags for the system libraries `names`.
+///
+/// `-l<name>` needs the development symlink `lib<name>.so` (or `.a`), which
+/// only the `-devel`/`-dev` packages install. A machine that merely runs
+/// programs has the versioned runtime library (`libzstd.so.1`), so when no
+/// development file exists the flag falls back to `-l:lib<name>.so.<N>`; this
+/// lets `tea brew` link on a plain RHEL 8 install.
+fn system_library_flags(names: &[&str]) -> Vec<OsString> {
+    names
+        .iter()
+        .map(|name| OsString::from(library_flag(name)))
+        .collect()
+}
+
+fn library_flag(name: &str) -> String {
+    let plain = format!("-l{name}");
+    let mut versioned: Option<String> = None;
+    for directory in LIBRARY_DIRS {
+        let directory = Path::new(directory);
+        if directory.join(format!("lib{name}.so")).exists()
+            || directory.join(format!("lib{name}.a")).exists()
+        {
+            return plain;
+        }
+        if versioned.is_none() {
+            versioned = versioned_library(directory, name);
+        }
+    }
+    match versioned {
+        Some(file) => format!("-l:{file}"),
+        None => plain,
+    }
+}
+
+/// The newest `lib<name>.so.<N>` file in `directory`, if any.
+fn versioned_library(directory: &Path, name: &str) -> Option<String> {
+    let prefix = format!("lib{name}.so.");
+    let mut found: Vec<String> = fs::read_dir(directory)
+        .ok()?
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|file| file.starts_with(&prefix))
+        .collect();
+    found.sort_by_key(|file| file.len());
+    found.into_iter().next()
+}
+
 /// Runs the C compiler. Diagnostics are returned instead of printed so the
 /// cache path can retry a direct link without duplicating compiler output.
 fn run_linker(object: &Path, runtime: &Path, output: &Path) -> Result<(), LinkFailure> {
@@ -837,14 +895,16 @@ fn run_linker(object: &Path, runtime: &Path, output: &Path) -> Result<(), LinkFa
         .arg("-lpthread")
         .arg("-ldl")
         .arg("-lm")
-        .arg("-lz")
-        .arg("-lsqlite3")
-        .arg("-lexpat")
-        .arg("-lbz2")
-        .arg("-llzma")
-        .arg("-lgdbm")
-        .arg("-lgdbm_compat")
-        .arg("-lzstd");
+        .args(system_library_flags(&[
+            "z",
+            "sqlite3",
+            "expat",
+            "bz2",
+            "lzma",
+            "gdbm",
+            "gdbm_compat",
+            "zstd",
+        ]));
 
     let result = command.output().map_err(|error| LinkFailure {
         compiler: compiler.clone(),
