@@ -27,6 +27,18 @@ use crate::cli::{CliError, CliResult};
 
 const DEFAULT_API_URL: &str = "https://api.github.com/repos/haasele/tea/releases";
 const PLATFORM: &str = "x86_64-unknown-linux-gnu";
+/// Platform name of the optimized build (x86-64-v3: AVX2, BMI2, FMA, glibc 2.35+).
+const PLATFORM_V3: &str = "x86_64-v3-unknown-linux-gnu";
+
+/// The build flavor this binary was released as: the modern build upgrades to
+/// the modern asset, the default build to the default asset, so an upgrade
+/// never moves a machine to a build it cannot run.
+fn release_platform() -> &'static str {
+    match option_env!("TEA_RELEASE_VARIANT") {
+        Some("v3") => PLATFORM_V3,
+        _ => PLATFORM,
+    }
+}
 const MAX_API_BODY: u64 = 64 * 1024 * 1024;
 const MAX_DOWNLOAD_BODY: u64 = 512 * 1024 * 1024;
 
@@ -346,7 +358,7 @@ fn platform_assets(release: &Release) -> Result<(&Asset, &Asset), CliError> {
             ),
         ));
     }
-    let name = format!("tea-{}-{PLATFORM}.tar.gz", release.tag);
+    let name = format!("tea-{}-{}.tar.gz", release.tag, release_platform());
     let tarball = release
         .assets
         .iter()

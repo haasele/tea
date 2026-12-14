@@ -39,13 +39,15 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  tea:
-    name: version, build and publish tea (x86_64 Linux)
-    # The binary itself is built in an AlmaLinux 8 container (see the build step):
-    # a Rust binary requires at least the glibc it was linked against, so the
-    # build system sets the minimum the release runs on (glibc 2.28, RHEL 8).
+  version:
+    name: decide the version
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      publish: ${{ steps.version.outputs.publish }}
+      new_tag: ${{ steps.version.outputs.new_tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - name: Checkout Tea (full history and tags)
         uses: actions/checkout@v4
@@ -122,8 +124,29 @@ jobs:
           echo "new_tag=true" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
+  # Two builds of the same source:
+  #   compat  - AlmaLinux 8 container (a RHEL 8 clone): runs on glibc >= 2.28
+  #             with baseline x86-64 code; asset `tea-<tag>-x86_64-unknown-linux-gnu`.
+  #   modern  - Ubuntu 22.04: runs on glibc >= 2.35, C libraries linked
+  #             statically, compiled for x86-64-v3 (AVX2, BMI2, FMA);
+  #             asset `tea-<tag>-x86_64-v3-unknown-linux-gnu`.
+  build:
+    name: build ${{ matrix.variant }}
+    needs: version
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      matrix:
+        variant: [compat, modern]
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - name: Checkout Tea
+        uses: actions/checkout@v4
+
       - name: Checkout newest Hydro
-        if: steps.version.outputs.publish == 'true'
         uses: actions/checkout@v4
         with:
           repository: haasele/hydro
@@ -131,21 +154,13 @@ jobs:
           path: hydro-src
 
       - name: Link Hydro as sibling
-        if: steps.version.outputs.publish == 'true'
         run: ln -sfn "$GITHUB_WORKSPACE/hydro-src" ../hydro
 
-      - name: Build and smoke-test tea in an AlmaLinux 8 container
-        if: steps.version.outputs.publish == 'true'
+      - name: Build and smoke-test (compat, AlmaLinux 8 container)
+        if: matrix.variant == 'compat'
         shell: bash
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          # The release must run on RHEL 8 (glibc 2.28). A Rust binary needs at
-          # least the glibc it was linked against and the sonames of the system
-          # libraries it was built with, so the build happens on AlmaLinux 8,
-          # a binary clone of RHEL 8 that runs on every newer RHEL-family and
-          # glibc >= 2.28 system.
           parent="$(dirname "$GITHUB_WORKSPACE")"
           docker run --rm \
             -v "$parent":/w \
@@ -156,42 +171,120 @@ jobs:
             docker.io/library/almalinux:8 \
             bash scripts/release-build-el8.sh
 
-      - name: Package
-        if: steps.version.outputs.publish == 'true'
+      - name: Install native development libraries (modern)
+        if: matrix.variant == 'modern'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libbz2-dev liblzma-dev libgdbm-dev libgdbm-compat-dev \
+            libexpat1-dev libsqlite3-dev zlib1g-dev libzstd-dev libssl-dev
+
+      - name: Install Rust (stable)
+        if: matrix.variant == 'modern'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        if: matrix.variant == 'modern'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-tea-release-modern-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Build and smoke-test (modern)
+        if: matrix.variant == 'modern'
         shell: bash
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          name="tea-${TAG}-x86_64-unknown-linux-gnu"
+          # Link the third-party C libraries statically (a directory with only
+          # the `.a` archives makes the linker pick them over the shared objects).
+          static_dir="$RUNNER_TEMP/static-libs"
+          mkdir -p "$static_dir"
+          for lib in bz2 lzma z zstd expat sqlite3 gdbm gdbm_compat; do
+            archive="$(find /usr/lib /usr/lib64 -name "lib${lib}.a" 2>/dev/null | head -n 1)"
+            [ -n "$archive" ] || { echo "missing lib${lib}.a (install the -dev package)"; exit 1; }
+            cp "$archive" "$static_dir/"
+          done
+          # `-lgdbm` again after the declared libraries: the static gdbm_compat
+          # archive needs gdbm symbols that come later on the line.
+          export RUSTFLAGS="${RUSTFLAGS:-} -L native=$static_dir -C link-arg=-lgdbm -C target-cpu=x86-64-v3"
+          export TEA_RELEASE_VARIANT=v3
+          TEA_RELEASE_VERSION="${TAG#v}" cargo build --release --locked
+
+          newest_glibc="$(objdump -T target/release/tea | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -n 1)"
+          echo "newest glibc symbol required: $newest_glibc"
+          [ "$(printf '%s\nGLIBC_2.35\n' "$newest_glibc" | sort -V | tail -n 1)" = "GLIBC_2.35" ] \
+            || { echo "tea needs $newest_glibc, newer than the glibc 2.35 baseline"; exit 1; }
+          unwanted="$(ldd target/release/tea | grep -E 'lib(bz2|lzma|z|zstd|expat|sqlite3|gdbm|gdbm_compat)\.so' || true)"
+          if [ -n "$unwanted" ]; then
+            echo "tea still links shared third-party libraries:"
+            echo "$unwanted"
+            exit 1
+          fi
+
+          ./target/release/tea --version
+          ./target/release/tea doctor
+          printf 'print("hello from tea release")\n' > "$RUNNER_TEMP/hello.py"
+          ./target/release/tea infuse "$RUNNER_TEMP/hello.py"
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ matrix.variant }}" == "modern" ]]; then
+            name="tea-${TAG}-x86_64-v3-unknown-linux-gnu"
+          else
+            name="tea-${TAG}-x86_64-unknown-linux-gnu"
+          fi
           mkdir -p "dist/$name"
           install -m 0755 target/release/tea "dist/$name/tea"
           git -C hydro-src rev-parse HEAD > "dist/$name/HYDRO_COMMIT"
           cp README.md LICENSE LICENSE-APACHE LICENSE-EXCEPTIONS.md TRADEMARKS.md THIRD_PARTY_LICENSES.md "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          git -C hydro-src rev-parse HEAD > dist/HYDRO_COMMIT.txt
 
       - name: Upload artifact
-        if: steps.version.outputs.publish == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: tea-linux-x64
-          path: dist/*.tar.gz
+          name: tea-${{ matrix.variant }}
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+            dist/HYDRO_COMMIT.txt
           if-no-files-found: error
 
+  publish:
+    name: publish the GitHub release
+    needs: [version, build]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Download both builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tea-*
+          path: dist
+          merge-multiple: true
+
       - name: Publish GitHub release
-        if: steps.version.outputs.publish == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          NEW_TAG: ${{ steps.version.outputs.new_tag }}
-          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          NEW_TAG: ${{ needs.version.outputs.new_tag }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
           set -euo pipefail
-          hydro_sha="$(git -C hydro-src rev-parse HEAD)"
-          args=(--title "$TAG" --generate-notes \
-            --notes "Embeds the Hydro runtime from haasele/hydro@${hydro_sha}.")
+          ls -l dist
+          hydro_sha="$(cat dist/HYDRO_COMMIT.txt)"
+          notes="Embeds the Hydro runtime from haasele/hydro@${hydro_sha}.
+
+          Two builds are published: the default \`x86_64-unknown-linux-gnu\` runs on glibc 2.28 and newer (RHEL 8), the \`x86_64-v3\` build needs glibc 2.35 or newer and a CPU with AVX2/BMI2/FMA, and bundles its C libraries."
+          args=(--title "$TAG" --generate-notes --notes "$notes")
           if [[ "$PRERELEASE" == "true" ]]; then
             args+=(--prerelease)
           fi

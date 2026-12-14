@@ -10,6 +10,7 @@ set -eu
 
 REPO=haasele/tea
 PLATFORM=x86_64-unknown-linux-gnu
+PLATFORM_V3=x86_64-v3-unknown-linux-gnu
 DEFAULT_API="https://api.github.com/repos/$REPO/releases"
 DEFAULT_DOWNLOAD="https://github.com/$REPO/releases/download"
 
@@ -25,6 +26,9 @@ Usage: install.sh [--beta] [--version TAG] [--uninstall] [--help]
   --help           show this help
 
 Environment:
+  TEA_VARIANT            compat (glibc 2.28+, any x86-64 CPU) or modern (glibc
+                         2.35+, x86-64-v3 CPU with AVX2); default: modern when
+                         this machine qualifies, otherwise compat
   TEA_INSTALL_DIR        install directory (default: $HOME/.local/bin)
   TEA_UPDATE_API_URL     releases endpoint (default: the GitHub API)
   TEA_UPDATE_DOWNLOAD_URL  asset base URL (default: GitHub releases)
@@ -212,10 +216,57 @@ else
     [ -n "$tag" ] || die "cannot determine the latest stable release"
 fi
 
+# Two builds are published: the default one runs on glibc 2.28+ (RHEL 8) with
+# baseline x86-64 code; the `x86_64-v3` one needs glibc 2.35+ and a CPU with
+# AVX2/BMI2/FMA/MOVBE and is faster. Pick the modern build when this machine
+# can run it, and fall back to the default one when a release has no such asset.
+machine_is_modern() {
+    [ -r /proc/cpuinfo ] || return 1
+    flags=$(sed -n 's/^flags[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo | head -n 1)
+    for flag in avx2 bmi2 fma movbe; do
+        case " $flags " in
+            *" $flag "*) ;;
+            *) return 1 ;;
+        esac
+    done
+    libc=$(getconf GNU_LIBC_VERSION 2>/dev/null | sed -n 's/^glibc //p')
+    [ -n "$libc" ] || return 1
+    major=${libc%%.*}
+    minor=${libc#*.}
+    minor=${minor%%.*}
+    [ "$major" -gt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -ge 35 ]; }
+}
+
+want_modern=0
+case ${TEA_VARIANT:-auto} in
+    compat) ;;
+    modern|v3) want_modern=1 ;;
+    auto) if machine_is_modern; then want_modern=1; fi ;;
+    *) die "unknown TEA_VARIANT: ${TEA_VARIANT} (use compat or modern)" ;;
+esac
+
+try_fetch() {
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL "$1" -o "$2" 2>/dev/null
+    else
+        wget -qO "$2" "$1" 2>/dev/null
+    fi
+}
+
 asset="tea-$tag-$PLATFORM.tar.gz"
 archive=$work/$asset
+if [ "$want_modern" -eq 1 ]; then
+    modern_asset="tea-$tag-$PLATFORM_V3.tar.gz"
+    if try_fetch "${download_base%/}/$tag/$modern_asset" "$work/$modern_asset"; then
+        asset=$modern_asset
+        archive=$work/$asset
+        say "Installing the modern build (x86-64-v3, glibc 2.35+)"
+    elif [ "${TEA_VARIANT:-auto}" != auto ]; then
+        die "release $tag has no modern build ($modern_asset)"
+    fi
+fi
 checksum_file=$archive.sha256
-fetch "${download_base%/}/$tag/$asset" "$archive"
+[ -f "$archive" ] || fetch "${download_base%/}/$tag/$asset" "$archive"
 fetch "${download_base%/}/$tag/$asset.sha256" "$checksum_file"
 
 expected=$(awk 'NR == 1 { print $1; exit }' "$checksum_file")

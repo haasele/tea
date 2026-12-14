@@ -118,3 +118,17 @@ are both supported.
 The release workflow exports `TEA_RELEASE_VERSION` from the release tag before
 `cargo build`, so a published binary reports its release version rather than the
 workspace manifest version.
+
+## Two builds per release
+
+Every release publishes two Linux x86_64 builds of the same source:
+
+| Asset | Runs on | Notes |
+|---|---|---|
+| `tea-<tag>-x86_64-unknown-linux-gnu.tar.gz` | glibc 2.28 and newer (RHEL 8 and later), any x86-64 CPU | built in an AlmaLinux 8 container; the default |
+| `tea-<tag>-x86_64-v3-unknown-linux-gnu.tar.gz` | glibc 2.35 and newer, CPUs with AVX2/BMI2/FMA/MOVBE | compiled for x86-64-v3, C libraries linked statically |
+
+`install.sh` picks the modern build when the machine qualifies and falls back
+to the default one when a release has no such asset; `TEA_VARIANT=compat` or
+`TEA_VARIANT=modern` forces a choice. `tea upgrade` stays on the build flavor
+of the running binary.
