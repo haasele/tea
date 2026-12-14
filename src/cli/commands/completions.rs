@@ -23,9 +23,30 @@ fn usage_error(message: String) -> CliError {
     ))
 }
 
+/// The bundled shell named by `$SHELL` (`/usr/bin/zsh` -> `zsh`), if any.
+fn detect_shell() -> Option<&'static str> {
+    let value = std::env::var_os("SHELL")?;
+    let name = std::path::Path::new(&value)
+        .file_name()?
+        .to_string_lossy()
+        .into_owned();
+    SHELLS.iter().copied().find(|shell| *shell == name)
+}
+
 pub(crate) fn cmd_completions(args: &[OsString]) -> CliResult {
     let (shell, extra) = match args {
-        [] => return Err(usage_error(String::from("tea: completions: missing shell"))),
+        [] => match detect_shell() {
+            Some(shell) => {
+                eprintln!("tea: completions: using {shell} (from $SHELL)");
+                (std::borrow::Cow::Borrowed(shell), None)
+            }
+            None => {
+                return Err(usage_error(String::from(
+                    "tea: completions: missing shell (name one, or run from bash, zsh or fish \
+                     so $SHELL can be used)",
+                )))
+            }
+        },
         [shell, rest @ ..] => (shell.to_string_lossy(), rest.first()),
     };
     if let Some(extra) = extra {

@@ -126,9 +126,38 @@ fn completions_unknown_shell_is_a_usage_error() {
     }
 }
 
+fn run_with_shell(shell: Option<&str>) -> (i32, String, String) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tea"));
+    command.arg("completions").env_remove("SHELL");
+    if let Some(shell) = shell {
+        command.env("SHELL", shell);
+    }
+    let output: Output = command.output().expect("run tea");
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn completions_without_a_shell_use_dollar_shell() {
+    let (code, stdout, stderr) = run_with_shell(Some("/usr/bin/zsh"));
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("#compdef tea"), "{stdout}");
+    assert!(stderr.contains("using zsh"), "stderr: {stderr}");
+}
+
+#[test]
+fn completions_with_an_unknown_dollar_shell_are_a_usage_error() {
+    let (code, _, stderr) = run_with_shell(Some("/bin/tcsh"));
+    assert_eq!(code, 2, "stderr: {stderr}");
+    assert!(stderr.contains("missing shell"), "stderr: {stderr}");
+}
+
 #[test]
 fn completions_missing_shell_is_a_usage_error() {
-    let (code, _, stderr) = run(&["completions"]);
+    let (code, _, stderr) = run_with_shell(None);
     assert_eq!(code, 2, "stderr: {stderr}");
     assert!(stderr.contains("missing shell"), "stderr: {stderr}");
     for shell in ["bash", "zsh", "fish"] {
