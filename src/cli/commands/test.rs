@@ -24,7 +24,7 @@ struct TestResult {
 }
 
 pub(crate) fn cmd_test(args: &[OsString], verbosity: Verbosity) -> CliResult {
-    let options = parse_scan(args, "test", false, verbosity)?;
+    let options = parse_scan(args, "test", false, true, verbosity)?;
     let files = collect_files(&options.paths, is_test_file)?;
     let quiet = options.diagnostics.verbosity.is_quiet();
 
@@ -84,7 +84,11 @@ pub(crate) fn cmd_test(args: &[OsString], verbosity: Verbosity) -> CliResult {
 /// between tests and the child's own exit-code contract applies.
 fn run_test(executable: &Path, file: &Path, options: &ScanOptions) -> TestResult {
     let mut command = Command::new(executable);
-    command.arg("infuse").arg(file);
+    command.arg("infuse");
+    if options.diagnostics.use_hydro_semantics {
+        command.arg("--use-hydro-semantics");
+    }
+    command.arg(file);
     if options.diagnostics.json {
         command.arg("--json");
     }

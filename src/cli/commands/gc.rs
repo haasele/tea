@@ -12,14 +12,14 @@ use std::process::ExitCode;
 
 use hydro_runtime::GcStats;
 
-use super::{exit_code, read_source, unwrap_or_report};
+use super::{check_source, exit_code, read_source, unwrap_or_report};
 use crate::cli::args::{parse_single_source, Verbosity};
 use crate::cli::diag;
 use crate::cli::{CliError, CliResult};
 
 pub(crate) fn cmd_gc(args: &[OsString], verbosity: Verbosity) -> CliResult {
     let (json, rest) = split_json(args);
-    let (file, mut options) = parse_single_source(&rest, "gc", verbosity)?;
+    let (file, mut options) = parse_single_source(&rest, "gc", false, verbosity)?;
     if json {
         // `--json` also selects the machine-readable diagnostics rendering,
         // matching the other compiler commands.
@@ -52,7 +52,7 @@ fn split_json(args: &[OsString]) -> (bool, Vec<OsString>) {
 fn run_and_report(file: &Path, options: &diag::Options, json: bool) -> CliResult {
     let source = read_source(file)?;
     let program = unwrap_or_report(
-        hydro_frontend::check_file(file),
+        check_source(file, options),
         &source,
         file,
         "compile",

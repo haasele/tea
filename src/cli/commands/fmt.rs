@@ -13,7 +13,7 @@ use crate::cli::args::{parse_scan, Verbosity};
 use crate::cli::{CliError, CliResult};
 
 pub(crate) fn cmd_fmt(args: &[OsString], verbosity: Verbosity) -> CliResult {
-    let options = parse_scan(args, "fmt", true, verbosity)?;
+    let options = parse_scan(args, "fmt", true, false, verbosity)?;
     let files = collect_files(&options.paths, is_python_file)?;
 
     let mut changed = 0usize;

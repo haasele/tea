@@ -49,8 +49,70 @@ pub(crate) use self::uv::{cmd_add, cmd_lock, cmd_remove, cmd_sync};
 use std::fs;
 use std::path::Path;
 
+use hydro_ir::SemanticsMode;
+
 use super::diag;
 use super::CliError;
+
+/// Compile options for a command invocation.
+///
+/// The flag changes only the semantics mode; without an explicit `[types]`
+/// mode in `hydro.toml`, Tea keeps its historical gradual typing default.
+pub(crate) fn compile_options(use_hydro_semantics: bool) -> hydro_frontend::CompileOptions {
+    hydro_frontend::CompileOptions {
+        types: hydro_frontend::TypeMode::None,
+        semantics: if use_hydro_semantics {
+            SemanticsMode::HydroNative
+        } else {
+            SemanticsMode::PythonCompatible
+        },
+        ..hydro_frontend::CompileOptions::default()
+    }
+}
+
+/// The semantics mode a path is compiled with: the explicit flag wins,
+/// otherwise `hydro.toml` decides.
+pub(crate) fn semantics_for_path(path: &Path, options: &diag::Options) -> SemanticsMode {
+    if options.use_hydro_semantics {
+        return SemanticsMode::HydroNative;
+    }
+    hydro_frontend::config::options_for_path(path)
+        .map(|options| options.semantics)
+        .unwrap_or_default()
+}
+
+/// The configured semantics of a project root.
+pub(crate) fn project_semantics(root: &Path) -> SemanticsMode {
+    hydro_frontend::config::discover(root)
+        .ok()
+        .flatten()
+        .and_then(|discovered| discovered.config.semantics)
+        .unwrap_or_default()
+}
+
+/// Compiles one source file using the explicit flag or the nearest
+/// `hydro.toml` (never the old unconditional `check_file` path).
+///
+/// `check_file_resolved` is used whenever `hydro.toml` actually selects a mode
+/// or a typing mode. A project file without those keys, and a plain file with
+/// no configuration at all, keep the historical compile path byte for byte.
+pub(crate) fn check_source(
+    path: &Path,
+    options: &diag::Options,
+) -> Result<hydro_ir::Program, Vec<hydro_frontend::Diagnostic>> {
+    if options.use_hydro_semantics {
+        return hydro_frontend::check_file_with_options(path, &compile_options(true));
+    }
+    match hydro_frontend::config::discover(path) {
+        Err(diagnostics) => Err(diagnostics),
+        Ok(Some(discovered))
+            if discovered.config.semantics.is_some() || discovered.config.types.is_some() =>
+        {
+            hydro_frontend::check_file_resolved(path)
+        }
+        Ok(_) => hydro_frontend::check_file(path),
+    }
+}
 
 /// Print frontend diagnostics and turn them into an exit code 1 failure.
 fn unwrap_or_report<T>(

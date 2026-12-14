@@ -27,7 +27,7 @@ When no command is given the command overview is printed to standard error and
 the process exits with status 2.
 .SH COMMANDS
 .TP
-.B new \fIpath\fR [\fB\-\-force\fR]
+.B new \fIpath\fR [\fB\-\-use\-hydro\-semantics\fR] [\fB\-\-force\fR]
 Create a project directory containing
 .BR main.py ,
 .B pyproject.toml
@@ -36,11 +36,27 @@ and
 Without
 .B \-\-force
 existing non\-empty files are never overwritten.
+With
+.B \-\-use\-hydro\-semantics
+the Hydro project layout is written through the frontend's
+.B init_project
+API instead; it creates
+.BR composables/ ,
+.BR models/ ,
+.BR executors/ ,
+.BR connectors/ ,
+.B api/
+and
+.BR hydro.toml .
 .TP
-.B init \fR[\fIpath\fR] [\fB\-\-force\fR]
-Scaffold a project in an existing directory.
+.B init \fR[\fIpath\fR] [\fB\-\-use\-hydro\-semantics\fR] [\fB\-\-force\fR]
+Scaffold a project in a directory.
 .I path
 defaults to the current directory.
+With
+.B \-\-use\-hydro\-semantics
+the Hydro layout above is written and the directory may be created; existing
+files are refused, never overwritten.
 .TP
 .B check \fIfile.py\fR [\fIdiagnostic options\fR]
 Parse and type\-check
@@ -74,20 +90,31 @@ adds a footer with wall time, peak RSS and GC counters;
 .B \-\-no-ui
 disables both the banner and the live progress UI.
 .TP
-.B run \fR[\fIarguments\fR...]
-Compatibility mode.
+.B run \fR[\fB\-\-use\-hydro\-semantics\fR] [\fIarguments\fR...]
+Compatibility mode by default.
 Every argument is forwarded to
 .B uv run
 in the current working directory and the exit status of
 .B uv
 is returned; no Hydro compilation happens.
+With
+.B \-\-use\-hydro\-semantics
+before the source file, the file is compiled and run by the Hydro engine in
+Hydro project mode instead.
+The flag is consumed by
+.B tea
+and never forwarded; arguments after the source file still reach the program.
 .TP
 .B steep \fR[\fB\-\-flavor\fR \fINAME\fR] [\fB\-\-merge\fR \fIOTHER\fR]... [\fB\-\-show\fR] \fIfile.py\fR [\fIprogram arguments\fR]
 Run
 .I file.py
 through the JIT with profile collection enabled, dump the runtime counters
-to a temporary file and merge them into
-.BR .tea/flavors/\fINAME\fR.json .
+to a temporary file and merge them into the mode's flavor store
+.RB ( .tea/flavors/\fINAME\fR.json
+by default, or
+.BR .tea/flavors/hydro/\fINAME\fR.json
+with
+.BR \-\-use\-hydro\-semantics ).
 .I NAME
 defaults to
 .BR default .
@@ -148,8 +175,19 @@ With
 the statistics are one JSON object on stdout and diagnostics are rendered
 as JSON; otherwise the statistics are a plain text block.
 .TP
-.B build \fIfile.py\fR [\fIbuild options\fR] [\fIdiagnostic options\fR]
+.B build \fR[\fIfile.py\fR] [\fIbuild options\fR] [\fIdiagnostic options\fR]
 Compile and link a native executable.
+Without a source file, a Hydro project selected by
+.B \-\-use\-hydro\-semantics
+or by a
+.B hydro.toml
+with
+.B semantics = "hydro"
+is built as a whole application from its
+.B [app] entry
+using the frontend's
+.B compile_project
+API.
 The Hydro runtime static library is embedded in
 .B tea
 and extracted on demand to
@@ -165,14 +203,17 @@ or
 .B target/release
 is the fallback.
 .TP
-.B brew \fIfile.py\fR [\fIbuild options\fR] [\fIdiagnostic options\fR]
+.B brew \fR[\fIfile.py\fR] [\fIbuild options\fR] [\fIdiagnostic options\fR]
 The AOT build under its toolchain name; accepts the same options as
 .BR build .
 With
 .B \-\-flavor
-\fINAME\fR the hot functions of
-.BR .tea/flavors/\fINAME\fR.json
+\fINAME\fR the hot functions of the mode's flavor store
+.RB ( .tea/flavors/\fINAME\fR.json
+or
+.BR .tea/flavors/hydro/\fINAME\fR.json )
 are passed to the code generator as optimization hints.
+Without a source file a Hydro project is built as a whole application.
 .TP
 .B test \fR[\fIpaths\fR...] [\fIdiagnostic options\fR]
 Run every
@@ -499,6 +540,40 @@ is unset.
 .B \-\-no\-color
 Disable colors; same as
 .BR \-\-color=never .
+.TP
+.B \-\-use\-hydro\-semantics
+Compile with
+.BR SemanticsMode::HydroNative :
+the layer checker, composable registry and
+.B run
+syntax are active.
+Accepted by
+.BR check ,
+.BR infuse ,
+.BR steep ,
+.BR build ,
+.BR brew ,
+.BR test ,
+.BR pytest ,
+.B repl
+and
+.BR run .
+Without the flag the nearest
+.B hydro.toml
+is resolved and
+.B semantics = "hydro"
+activates the same mode.
+.BR fmt ,
+.BR lint ,
+.BR add ,
+.BR remove ,
+.BR sync
+and
+.B lock
+reject the flag with a usage error because they perform no explicit semantics
+selection (use
+.B tea check --use\-hydro\-semantics
+for a single-file explicit check).
 .SS Build options
 .TP
 .BI \-o " OUT"
@@ -506,6 +581,10 @@ Disable colors; same as
 .BI \-\-output " OUT"
 Output path of the executable
 (default: the source file stem in the current directory).
+.TP
+.B \-\-use\-hydro\-semantics
+Build in Hydro project mode; with no source file the whole application is
+compiled from the project root.
 .TP
 .BI \-\-runtime\-lib " PATH"
 Path to
@@ -517,11 +596,16 @@ Do not read or write the build cache under
 .BR .tea/cache .
 .TP
 .BI \-\-flavor " NAME"
-Use the hot functions stored in
-.BR .tea/flavors/\fINAME\fR.json
+Use the hot functions stored in the mode's flavor file
+.RB ( .tea/flavors/\fINAME\fR.json
+or
+.BR .tea/flavors/hydro/\fINAME\fR.json )
 as optimization hints.
 A missing flavor is an error; record it with
 .BR "tea steep" .
+The semantics mode is part of the AOT cache key and artifact metadata; a
+mismatching artifact is rejected with
+.BR HYD0407 .
 .TP
 .B \-\-no-ui
 Disable the live progress view. When stderr is not a terminal,
@@ -540,6 +624,19 @@ Allow
 and
 .B init
 to overwrite existing non\-empty files.
+.TP
+.B \-\-use\-hydro\-semantics
+Write the Hydro project layout through
+.BR init_project .
+It creates
+.BR composables/ ,
+.BR models/ ,
+.BR executors/ ,
+.BR connectors/ ,
+.B api/
+and
+.BR hydro.toml ,
+prints every created file and refuses to overwrite existing files.
 .SS Path discovery
 The
 .BR test ,

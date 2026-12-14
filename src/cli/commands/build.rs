@@ -9,8 +9,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use hydro_ir::SemanticsMode;
+
 use super::embedded_runtime::{self, RUNTIME_LIB_NAME};
-use super::{read_source, unwrap_or_report};
+use super::{project_semantics, read_source, unwrap_or_report};
 use crate::cli::args::{parse_build, Verbosity};
 use crate::cli::ui::progress::Phase;
 use crate::cli::ui::stats::{self, BuildReport, CacheState, ProgramStats, SourceStats};
@@ -44,30 +46,74 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
     let mut progress = ui.progress(ui::BUILD_SPINNER_DELAY);
     let started = Instant::now();
 
-    // Loading the flavor before doing any work makes a typo fail fast.
+    // Without an explicit file the whole application is built from the
+    // project root. The project form is only selected by the flag or by a
+    // `hydro.toml` that activates Hydro semantics.
+    let project_root = match &options.file {
+        Some(_) => None,
+        None => {
+            let current = env::current_dir().map_err(|error| {
+                CliError::new(
+                    2,
+                    format!("tea: {command}: cannot read the working directory: {error}"),
+                )
+            })?;
+            let root = hydro_frontend::config::find_project_root(&current).unwrap_or(current);
+            let configured = project_semantics(&root);
+            if !options.diagnostics.use_hydro_semantics && !configured.is_hydro() {
+                return Err(CliError::usage(format!(
+                    "tea: {command}: missing source file"
+                )));
+            }
+            Some(root)
+        }
+    };
+    let mut semantics = match (&project_root, &options.file) {
+        (Some(root), _) => project_semantics(root),
+        (None, Some(file)) => super::semantics_for_path(file, &options.diagnostics),
+        (None, None) => SemanticsMode::PythonCompatible,
+    };
+    if options.diagnostics.use_hydro_semantics {
+        semantics = SemanticsMode::HydroNative;
+    }
+
+    // Loading the flavor before doing any work makes a typo fail fast. The
+    // flavor store is keyed by semantics mode so profiles never mix.
     let flavor = match options.flavor.as_deref() {
-        Some(name) => Some(profile::load(name)?),
+        Some(name) => Some(profile::load(name, semantics)?),
         None => None,
     };
 
     progress.begin(Phase::Read);
     let read_start = Instant::now();
-    let source = read_source(&options.file)?;
+    let source = match &options.file {
+        Some(file) => Some(read_source(file)?),
+        None => None,
+    };
     let read = read_start.elapsed();
     progress.complete(Phase::Read);
 
     progress.begin(Phase::Frontend);
     let frontend_start = Instant::now();
-    let program_result = hydro_frontend::check_file(&options.file);
+    let program_result = match (&project_root, &options.file) {
+        (Some(root), _) => hydro_frontend::compile_project(root),
+        (None, Some(file)) => super::check_source(file, &options.diagnostics),
+        (None, None) => unreachable!("project selection validated above"),
+    };
     let frontend = frontend_start.elapsed();
     if program_result.is_err() {
         // Render diagnostics on a clean line, exactly as before this UI.
         progress.finish();
     }
+    let diagnostic_file = options
+        .file
+        .as_deref()
+        .or(project_root.as_deref())
+        .unwrap_or(Path::new("."));
     let program = unwrap_or_report(
         program_result,
-        &source,
-        &options.file,
+        source.as_deref().unwrap_or(""),
+        diagnostic_file,
         "compile",
         &options.diagnostics,
     )?;
@@ -76,9 +122,11 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
     let mut sources = SourceStats::default();
     if ui.enabled() {
         program_stats = ProgramStats::compute(&program);
-        sources = stats::source_stats(&options.file, &source, &program);
+        if let Some(file) = &options.file {
+            sources = stats::source_stats(file, source.as_deref().unwrap_or(""), &program);
+            progress.set_source_stats(sources.lines, sources.bytes);
+        }
         progress.set_program_stats(&program_stats);
-        progress.set_source_stats(sources.lines, sources.bytes);
     }
     if verbose {
         eprintln!("tea: {command}: frontend {:.1} ms", millis(frontend));
@@ -93,7 +141,11 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
 
     let output = options
         .output
-        .unwrap_or_else(|| default_output(&options.file));
+        .clone()
+        .unwrap_or_else(|| match &options.file {
+            Some(file) => default_output(file),
+            None => project_output(project_root.as_deref().unwrap_or(Path::new("."))),
+        });
     progress.begin(Phase::Runtime);
     let runtime_start = Instant::now();
     let runtime = resolve_runtime_lib(options.runtime_lib.as_deref())?;
@@ -107,12 +159,19 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
     } else {
         BuildCache::open()
     };
+    let scan_root = options
+        .file
+        .as_deref()
+        .map(entry_root)
+        .or(project_root.as_deref())
+        .unwrap_or(Path::new("."));
     let key = cache.as_ref().map(|_| {
         cache_key(
-            &source,
-            &options.file,
+            source.as_deref(),
+            scan_root,
             &runtime,
             &flavor_cache_key(flavor.as_ref()),
+            semantics,
         )
     });
     let mut cache_state = if options.no_cache {
@@ -135,12 +194,26 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
         .as_ref()
         .map(|flavor| flavor.function_count() as u64)
         .unwrap_or(0);
+    let report_name = options
+        .file
+        .as_ref()
+        .and_then(|file| file.file_stem())
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .or_else(|| {
+            project_root
+                .as_deref()
+                .map(project_name)
+                .filter(|name| !name.is_empty())
+        })
+        .unwrap_or_else(|| {
+            options
+                .file
+                .as_ref()
+                .map(|file| file.display().to_string())
+                .unwrap_or_else(|| String::from("app"))
+        });
     let mut report = BuildReport {
-        name: options
-            .file
-            .file_stem()
-            .map(|stem| stem.to_string_lossy().into_owned())
-            .unwrap_or_else(|| options.file.display().to_string()),
+        name: report_name,
         output: output.clone(),
         sources,
         program: program_stats,
@@ -167,6 +240,20 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
     };
 
     if let (Some(cache), Some(key)) = (&cache, &key) {
+        // A stored object records its semantics mode; a mismatch is a
+        // diagnostic, never a silently reused artifact.
+        if let Ok(object) = fs::read(cache.object(key)) {
+            hydro_codegen::check_aot_semantics(&object, semantics)
+                .map_err(|error| CliError::new(1, format!("tea: {command}: {error}")))?;
+        }
+        if let Ok(binary) = fs::read(cache.binary(key)) {
+            // Linkers may remove the non-alloc metadata section; only reject a
+            // binary that still carries a mode marker for the other mode.
+            if hydro_codegen::aot_artifact_semantics(&binary).is_some() {
+                hydro_codegen::check_aot_semantics(&binary, semantics)
+                    .map_err(|error| CliError::new(1, format!("tea: {command}: {error}")))?;
+            }
+        }
         if cache.restore(key, &output) {
             cache_state = CacheState::Hit;
             report.cache = cache_state;
@@ -189,8 +276,10 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
 
     progress.begin(Phase::Codegen);
     let codegen_start = Instant::now();
-    let object = compile_object(&program, flavor.as_ref())
+    let object = compile_object(&program, flavor.as_ref(), semantics)
         .map_err(|error| CliError::new(2, format!("tea: internal codegen error: {error}")))?;
+    hydro_codegen::check_aot_semantics(&object, semantics)
+        .map_err(|error| CliError::new(2, format!("tea: {command}: {error}")))?;
     let codegen = codegen_start.elapsed();
     progress.complete(Phase::Codegen);
     progress.set_object_bytes(object.len() as u64);
@@ -270,6 +359,30 @@ fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
     Ok(ExitCode::SUCCESS)
 }
 
+/// Project name for default output and reports: `hydro.toml` wins, then the
+/// root directory name.
+fn project_name(root: &Path) -> String {
+    hydro_frontend::config::discover(root)
+        .ok()
+        .flatten()
+        .and_then(|discovered| discovered.config.name)
+        .or_else(|| {
+            root.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
+        .unwrap_or_default()
+}
+
+/// Default output path for a whole-application build.
+fn project_output(root: &Path) -> PathBuf {
+    let name = project_name(root);
+    if name.is_empty() {
+        PathBuf::from("app")
+    } else {
+        PathBuf::from(name)
+    }
+}
+
 fn millis(duration: std::time::Duration) -> f64 {
     duration.as_secs_f64() * 1000.0
 }
@@ -278,17 +391,16 @@ fn millis(duration: std::time::Duration) -> f64 {
 fn compile_object(
     program: &hydro_ir::Program,
     flavor: Option<&profile::Flavor>,
+    semantics: SemanticsMode,
 ) -> Result<Vec<u8>, hydro_codegen::CodegenError> {
-    match flavor {
-        None => hydro_codegen::compile_object(program),
-        Some(flavor) => {
-            let options = hydro_codegen::CodegenOptions {
-                collect_profile: false,
-                hot_functions: flavor.hot_functions(),
-            };
-            hydro_codegen::compile_object_with_options(program, &options)
-        }
-    }
+    let options = match flavor {
+        None => hydro_codegen::CodegenOptions::default(),
+        Some(flavor) => hydro_codegen::CodegenOptions {
+            collect_profile: false,
+            hot_functions: flavor.hot_functions(),
+        },
+    };
+    hydro_codegen::compile_object_with_semantics(program, &options, semantics)
 }
 
 /// Stable representation of a flavor for the build cache key.
@@ -369,15 +481,21 @@ const IGNORED_MODULE_DIRS: [&str; 3] = ["target", ".tea", "__pycache__"];
 
 /// Derives a deterministic cache key from everything that affects the linked
 /// binary: source text, the Python modules reachable from the entry, build
-/// profile, toolchain version and the identity of the runtime archive.
-/// `DefaultHasher` is process-stable and needs no extra dependency; the cache
-/// is a local optimization, not a shared artifact store.
-fn cache_key(source: &str, entry: &Path, runtime: &Path, flavor: &str) -> String {
+/// profile, semantics mode, toolchain version and the identity of the runtime
+/// archive. `DefaultHasher` is process-stable and needs no extra dependency;
+/// the cache is a local optimization, not a shared artifact store.
+fn cache_key(
+    source: Option<&str>,
+    scan_root: &Path,
+    runtime: &Path,
+    flavor: &str,
+    semantics: SemanticsMode,
+) -> String {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
 
     let mut hasher = DefaultHasher::new();
-    b"tea-build-cache-v3".hash(&mut hasher);
+    b"tea-build-cache-v4".hash(&mut hasher);
     env!("CARGO_PKG_VERSION").hash(&mut hasher);
     // Cache entries contain code generated by this exact executable. A
     // frontend/codegen change without a version bump must not reuse them, so
@@ -399,10 +517,16 @@ fn cache_key(source: &str, entry: &Path, runtime: &Path, flavor: &str) -> String
     "aot".hash(&mut hasher);
     // Hot-function hints change the emitted object even for identical source.
     flavor.hash(&mut hasher);
+    // Hydro-native and Python-compatible builds must never share entries.
+    semantics.name().hash(&mut hasher);
     source.hash(&mut hasher);
+    // Project configuration can change the entry, mode or type rules.
+    fs::read(scan_root.join("hydro.toml"))
+        .ok()
+        .hash(&mut hasher);
     // `check_file` resolves imports relative to the entry, so every module in
     // the entry's directory tree can change the compiled program.
-    for (relative, contents) in module_files(entry_root(entry)) {
+    for (relative, contents) in module_files(scan_root) {
         relative.hash(&mut hasher);
         contents.hash(&mut hasher);
     }

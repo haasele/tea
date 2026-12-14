@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use super::{exit_code, read_source, unwrap_or_report};
+use super::{check_source, exit_code, read_source, semantics_for_path, unwrap_or_report};
 use crate::cli::args::{parse_steep_args, Verbosity};
 use crate::cli::{CliError, CliResult};
 use crate::profile::{self, Flavor};
@@ -21,15 +21,22 @@ use crate::profile::{self, Flavor};
 pub(crate) fn cmd_steep(args: &[OsString], verbosity: Verbosity) -> CliResult {
     let options = parse_steep_args(args, verbosity)?;
     let quiet = options.diagnostics.verbosity.is_quiet();
-    let mut flavor = profile::load_optional(&options.flavor)?;
+    let semantics = match options.file.as_ref() {
+        Some(file) => semantics_for_path(file, &options.diagnostics),
+        None if options.diagnostics.use_hydro_semantics => hydro_ir::SemanticsMode::HydroNative,
+        None => {
+            super::project_semantics(&env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+        }
+    };
+    let mut flavor = profile::load_optional(&options.flavor, semantics)?;
 
     if !options.merges.is_empty() {
         for source in &options.merges {
-            let other = profile::load(source)?;
+            let other = profile::load(source, semantics)?;
             flavor.merge(&other);
         }
         // A merge is durable on its own; a later run failure must not lose it.
-        flavor.save()?;
+        flavor.save(semantics)?;
         // A merge without a program is a pure bookkeeping operation.
         if options.file.is_none() {
             if !quiet {
@@ -48,7 +55,7 @@ pub(crate) fn cmd_steep(args: &[OsString], verbosity: Verbosity) -> CliResult {
     let source = read_source(file)?;
     let frontend_start = Instant::now();
     let program = unwrap_or_report(
-        hydro_frontend::check_file(file),
+        check_source(file, &options.diagnostics),
         &source,
         file,
         "compile",
@@ -79,7 +86,7 @@ pub(crate) fn cmd_steep(args: &[OsString], verbosity: Verbosity) -> CliResult {
     let dump = dump_profile()?;
     let counts = profile::parse_dump(&dump)?;
     flavor.record_run(&counts);
-    flavor.save()?;
+    flavor.save(semantics)?;
 
     if !quiet {
         print_summary(&flavor);

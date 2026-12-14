@@ -35,6 +35,7 @@ struct Options {
     maxfail: Option<usize>,
     keyword: Option<String>,
     json: bool,
+    use_hydro_semantics: bool,
 }
 
 fn parse_options(args: &[OsString], command: &str) -> Result<Options, CliError> {
@@ -45,6 +46,7 @@ fn parse_options(args: &[OsString], command: &str) -> Result<Options, CliError> 
         maxfail: None,
         keyword: None,
         json: false,
+        use_hydro_semantics: false,
     };
     let mut positional_only = false;
     let mut index = 0;
@@ -64,6 +66,7 @@ fn parse_options(args: &[OsString], command: &str) -> Result<Options, CliError> 
             "-q" | "--quiet" => options.quiet = true,
             "-x" | "--exitfirst" => options.exit_first = true,
             "--json" => options.json = true,
+            "--use-hydro-semantics" => options.use_hydro_semantics = true,
             "--color" => {
                 return Err(CliError::usage(format!(
                     "tea: {command}: option '--color' requires a value (auto, always or never)"
@@ -262,7 +265,11 @@ fn run_file(
     maxfail: Option<usize>,
 ) -> FileResult {
     let mut command = Command::new(executable);
-    command.arg("__pytest").arg(file);
+    command.arg("__pytest");
+    if options.use_hydro_semantics {
+        command.arg("--use-hydro-semantics");
+    }
+    command.arg(file);
     if let Some(keyword) = &options.keyword {
         command.arg("-k").arg(keyword);
     }
@@ -521,7 +528,18 @@ pub(crate) fn cmd_pytest_child(args: &[OsString], verbosity: Verbosity) -> CliRe
         verbosity,
         ..diag::Options::default()
     };
-    let program = match hydro_frontend::check_pytest_file(&file) {
+    let configured = hydro_frontend::config::options_for_path(&file).unwrap_or_default();
+    let program_result = if options.use_hydro_semantics || configured.semantics.is_hydro() {
+        let compile = if options.use_hydro_semantics {
+            super::compile_options(true)
+        } else {
+            configured
+        };
+        hydro_frontend::check_file_with_options(&file, &compile)
+    } else {
+        hydro_frontend::check_pytest_file(&file)
+    };
+    let program = match program_result {
         Ok(program) => program,
         Err(compile_diagnostics) => {
             let code = diag::report(

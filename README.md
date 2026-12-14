@@ -26,8 +26,9 @@ upgrade an existing installation in place, run `tea upgrade` (see
 
 | Command | Behavior |
 |---|---|
-| `tea run [args...]` | **Compatibility mode**: delegates to `uv run` with the same arguments. |
+| `tea run [args...]` | **Compatibility mode**: delegates to `uv run` with the same arguments. With `--use-hydro-semantics` before the source file it runs through the Hydro engine in Hydro project mode instead. |
 | `tea infuse <file.py> [args...]` | **Hydro engine**: compile and run with the JIT; `--interpret` uses the IR interpreter. |
+| `tea ... --use-hydro-semantics` | Select Hydro project semantics on `infuse`, `steep`, `brew`, `build`, `check`, `test`, `pytest`, `repl` and `run`. Without the flag, a nearest `hydro.toml` with `semantics = "hydro"` still activates the mode. |
 | `tea steep [--flavor NAME] [--merge OTHER]... <file.py> [args...]` | Start a profiling session, run through Hydro, and accumulate call counts into `.tea/flavors/NAME.json`. Without `--flavor`, the flavor is `default`. |
 | `tea brew <file.py> [-o OUT] [--flavor NAME]` | AOT build. `--flavor` uses a recorded profile for profile-guided code layout. `tea build` remains an alias. |
 | `tea flavors` | List stored flavors, run counts and function counts. |
@@ -38,6 +39,40 @@ upgrade an existing installation in place, run `tea upgrade` (see
 | `tea update [packages...]` | Upgrade project dependencies with `uv lock --upgrade` (or `--upgrade-package` per name), print the lockfile diff and sync. |
 | `tea upgrade` | Download a published release, verify its checksum and atomically replace the running binary; `--check`, `--beta`, `--version TAG`, `--force`. |
 
+
+## Hydro semantics
+
+Hydro semantics is an opt-in mode that fixes where code lives: free functions in
+`composables/`, types in `models/`, runnable code in `executors/`, orchestration
+in `connectors/` and interfaces in `api/`. The binding contract is
+[`../hydro/docs/HYDRO_SEMANTICS.md`](../hydro/docs/HYDRO_SEMANTICS.md); Tea only
+calls the Hydro APIs.
+
+```bash
+tea init --use-hydro-semantics demo   # composables/models/executors/... + hydro.toml
+cd demo
+tea check --use-hydro-semantics executors/main.py
+tea infuse --use-hydro-semantics executors/main.py
+tea build --use-hydro-semantics -o demo
+tea run --use-hydro-semantics executors/main.py
+```
+
+The flag selects `SemanticsMode::HydroNative`; it is consumed by Tea and never
+forwarded to the program. Without it every compile path resolves the nearest
+`hydro.toml`, so `semantics = "hydro"` in the file activates the same mode.
+`tea run` without the flag keeps delegating to CPython through `uv` unchanged.
+`fmt`, `lint`, `add`, `remove`, `sync` and `lock` reject the flag with a usage
+error because they do not perform an explicit semantics-aware check.
+
+A build without a source file builds the whole application from `[app] entry`:
+
+```bash
+tea build --use-hydro-semantics [--flavor prod] -o app
+```
+
+AOT artifacts record the semantics mode (a mismatch is `HYD0407`), and PGO
+flavors are stored per mode: `.tea/flavors/<name>.json` for the default mode and
+`.tea/flavors/hydro/<name>.json` for Hydro-native projects.
 
 ## Flavors
 

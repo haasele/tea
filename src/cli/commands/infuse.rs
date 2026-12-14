@@ -12,7 +12,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Instant;
 
-use super::{exit_code, read_source, unwrap_or_report};
+use super::{check_source, exit_code, read_source, unwrap_or_report};
 use crate::cli::args::{parse_run_args, Verbosity};
 use crate::cli::diag;
 use crate::cli::ui::progress::Phase;
@@ -50,7 +50,7 @@ pub(crate) fn compile_and_run_jit(
         progress.begin(Phase::Frontend);
     }
     let frontend_start = Instant::now();
-    let program_result = hydro_frontend::check_file(file);
+    let program_result = check_source(file, options);
     let frontend = frontend_start.elapsed();
     if program_result.is_err() {
         if let Some(progress) = progress.as_mut() {
@@ -140,7 +140,7 @@ fn compile_and_run_interpreted(
     let source = read_source(file)?;
     let frontend_start = Instant::now();
     let program = unwrap_or_report(
-        hydro_frontend::check_file(file),
+        check_source(file, options),
         &source,
         file,
         "compile",

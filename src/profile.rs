@@ -18,6 +18,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process;
 
+use hydro_ir::SemanticsMode;
+
 use crate::cli::CliError;
 
 /// Directory that stores flavor profiles, relative to the working directory.
@@ -77,9 +79,9 @@ impl Flavor {
 
     /// Writes the flavor atomically: a temporary sibling is renamed over the
     /// target, so a crash never leaves a half-written profile behind.
-    pub(crate) fn save(&self) -> Result<(), CliError> {
+    pub(crate) fn save(&self, semantics: SemanticsMode) -> Result<(), CliError> {
         validate_name(&self.name).map_err(|reason| CliError::new(2, format!("tea: {reason}")))?;
-        let path = flavor_path(&self.name);
+        let path = flavor_path(&self.name, semantics);
         let parent = path.parent().unwrap_or_else(|| Path::new("."));
         fs::create_dir_all(parent).map_err(|error| {
             CliError::new(
@@ -203,14 +205,23 @@ pub(crate) fn validate_name(name: &str) -> Result<(), String> {
 }
 
 /// Path of a stored flavor, relative to the working directory.
-pub(crate) fn flavor_path(name: &str) -> PathBuf {
-    Path::new(FLAVOR_DIR).join(format!("{name}.json"))
+///
+/// Python-compatible flavors keep the historical `.tea/flavors/<name>.json`
+/// path; Hydro-native flavors live under `.tea/flavors/hydro/<name>.json` so
+/// profiles from the two modes can never be merged by accident.
+pub(crate) fn flavor_path(name: &str, semantics: SemanticsMode) -> PathBuf {
+    let directory = Path::new(FLAVOR_DIR);
+    if semantics.is_hydro() {
+        directory.join("hydro").join(format!("{name}.json"))
+    } else {
+        directory.join(format!("{name}.json"))
+    }
 }
 
 /// Loads one flavor; a missing file is an actionable error.
-pub(crate) fn load(name: &str) -> Result<Flavor, CliError> {
+pub(crate) fn load(name: &str, semantics: SemanticsMode) -> Result<Flavor, CliError> {
     validate_name(name).map_err(|reason| CliError::new(2, format!("tea: {reason}")))?;
-    let path = flavor_path(name);
+    let path = flavor_path(name, semantics);
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -239,21 +250,45 @@ pub(crate) fn load(name: &str) -> Result<Flavor, CliError> {
 }
 
 /// Like [`load`], but an absent flavor starts empty (used as a merge target).
-pub(crate) fn load_optional(name: &str) -> Result<Flavor, CliError> {
+pub(crate) fn load_optional(name: &str, semantics: SemanticsMode) -> Result<Flavor, CliError> {
     validate_name(name).map_err(|reason| CliError::new(2, format!("tea: {reason}")))?;
-    if flavor_path(name).is_file() {
-        load(name)
+    if flavor_path(name, semantics).is_file() {
+        load(name, semantics)
     } else {
         Ok(Flavor::new(name))
     }
 }
 
-/// All readable flavors, sorted by name.
+/// All readable flavors, sorted by name, across both semantics stores.
 pub(crate) fn list() -> Result<Vec<Flavor>, CliError> {
-    let directory = Path::new(FLAVOR_DIR);
+    let mut entries = Vec::new();
+    collect_flavors(
+        Path::new(FLAVOR_DIR),
+        SemanticsMode::PythonCompatible,
+        &mut entries,
+    )?;
+    collect_flavors(
+        &Path::new(FLAVOR_DIR).join("hydro"),
+        SemanticsMode::HydroNative,
+        &mut entries,
+    )?;
+    entries.sort_by(|left, right| left.0.cmp(&right.0));
+    let mut flavors = Vec::with_capacity(entries.len());
+    for (name, semantics) in entries {
+        flavors.push(load(&name, semantics)?);
+    }
+    Ok(flavors)
+}
+
+/// Adds the `<name>.json` files of one flavor directory to `entries`.
+fn collect_flavors(
+    directory: &Path,
+    semantics: SemanticsMode,
+    collected: &mut Vec<(String, SemanticsMode)>,
+) -> Result<(), CliError> {
     let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => {
             return Err(CliError::new(
                 1,
@@ -264,7 +299,6 @@ pub(crate) fn list() -> Result<Vec<Flavor>, CliError> {
             ))
         }
     };
-    let mut names = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|error| {
             CliError::new(
@@ -292,14 +326,9 @@ pub(crate) fn list() -> Result<Vec<Flavor>, CliError> {
         if validate_name(&stem).is_err() {
             continue;
         }
-        names.push(stem);
+        collected.push((stem, semantics));
     }
-    names.sort();
-    let mut flavors = Vec::with_capacity(names.len());
-    for name in &names {
-        flavors.push(load(name)?);
-    }
-    Ok(flavors)
+    Ok(())
 }
 
 /// Parses a runtime profile dump.

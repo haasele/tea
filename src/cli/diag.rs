@@ -92,6 +92,8 @@ pub struct Options {
     pub no_ui: bool,
     /// Print JIT run statistics after the program exits.
     pub stats: bool,
+    /// `--use-hydro-semantics`: select [`hydro_ir::SemanticsMode::HydroNative`].
+    pub use_hydro_semantics: bool,
 }
 
 impl Default for Options {
@@ -102,6 +104,7 @@ impl Default for Options {
             verbosity: Verbosity::Normal,
             no_ui: false,
             stats: false,
+            use_hydro_semantics: false,
         }
     }
 }

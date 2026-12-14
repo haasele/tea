@@ -91,6 +91,10 @@ const OPT_STATS: OptionRow = OptionRow {
     flags: "--stats",
     description: "print run statistics after the program exits",
 };
+const OPT_USE_HYDRO: OptionRow = OptionRow {
+    flags: "--use-hydro-semantics",
+    description: "compile with Hydro project semantics (layers, composables, `run`)",
+};
 
 const GLOBAL_OPTIONS: &[OptionRow] = &[
     OptionRow {
@@ -195,6 +199,7 @@ const CMD_INFUSE: Command = Command {
             flags: "--interpret",
             description: "run the IR tree-walk interpreter instead of the JIT",
         },
+        OPT_USE_HYDRO,
         OPT_STATS,
         OPT_NO_UI,
         OPT_JSON,
@@ -213,12 +218,13 @@ const CMD_INFUSE: Command = Command {
 
 const CMD_RUN: Command = Command {
     name: "run",
-    summary: "run a program through uv (compatibility mode)",
-    usage: "tea run [args...]",
-    about: "Run a program through uv in compatibility mode; no Hydro compilation happens.",
-    options: &[OPT_HELP],
+    summary: "run through uv, or Hydro with --use-hydro-semantics",
+    usage: "tea run [--use-hydro-semantics] [args...]",
+    about: "Run a program through uv in compatibility mode, or through the Hydro engine with Hydro semantics.",
+    options: &[OPT_USE_HYDRO, OPT_HELP],
     notes: &[
-        "Every argument is forwarded verbatim to `uv run` in the current directory; tea adds no options of its own and returns uv's exit status.",
+        "Without `--use-hydro-semantics`, every argument is forwarded verbatim to `uv run` in the current directory and uv's exit status is returned; no Hydro compilation happens.",
+        "With `--use-hydro-semantics`, the source file is compiled and run by the Hydro engine in Hydro project mode; the flag is consumed by tea and never forwarded to the program. Arguments after the source file still reach the program.",
         "`TEA_UV` selects a different uv executable (default: `uv`).",
     ],
 };
@@ -241,6 +247,7 @@ const CMD_REPL: Command = Command {
             flags: "--quiet",
             description: "suppress the banner and the prompts",
         },
+        OPT_USE_HYDRO,
         OPT_JSON,
         OPT_COLOR,
         OPT_NO_COLOR,
@@ -261,6 +268,7 @@ const CMD_CHECK: Command = Command {
     usage: "tea check `<file.py>` [options]",
     about: "Parse and type-check one Python file without running it.",
     options: &[
+        OPT_USE_HYDRO,
         OPT_JSON,
         OPT_COLOR,
         OPT_NO_COLOR,
@@ -277,39 +285,43 @@ const CMD_CHECK: Command = Command {
 const CMD_NEW: Command = Command {
     name: "new",
     summary: "create a project directory with a minimal scaffold",
-    usage: "tea new `<path>` [--force]",
+    usage: "tea new `<path>` [--use-hydro-semantics] [--force]",
     about: "Create a project directory with a minimal scaffold.",
     options: &[
         OptionRow {
             flags: "--force",
             description: "scaffold into an existing directory and overwrite non-empty files",
         },
+        OPT_USE_HYDRO,
         OPT_VERBOSE,
         OPT_QUIET,
         OPT_HELP,
     ],
     notes: &[
         "A scaffold contains `main.py`, `pyproject.toml` and `.gitignore`; without `--force`, existing non-empty files are never overwritten.",
+        "With `--use-hydro-semantics`, the Hydro project layout (`composables/`, `models/`, `executors/`, `connectors/`, `api/` and `hydro.toml`) is written instead; existing files are never overwritten.",
     ],
 };
 
 const CMD_INIT: Command = Command {
     name: "init",
-    summary: "scaffold a project in an existing directory",
-    usage: "tea init [`<path>`] [--force]",
-    about: "Scaffold a project in an existing directory.",
+    summary: "scaffold a project in a directory",
+    usage: "tea init [`<path>`] [--use-hydro-semantics] [--force]",
+    about: "Scaffold a project in a directory.",
     options: &[
         OptionRow {
             flags: "--force",
             description: "overwrite existing non-empty files",
         },
+        OPT_USE_HYDRO,
         OPT_VERBOSE,
         OPT_QUIET,
         OPT_HELP,
     ],
     notes: &[
-        "`path` defaults to the current directory, which must already exist.",
+        "`path` defaults to the current directory, which must already exist unless `--use-hydro-semantics` creates it.",
         "A scaffold contains `main.py`, `pyproject.toml` and `.gitignore`; without `--force`, existing non-empty files are never overwritten.",
+        "With `--use-hydro-semantics`, the Hydro project layout and `hydro.toml` are written via the frontend's `init_project`; existing files are refused, never overwritten.",
     ],
 };
 
@@ -409,12 +421,12 @@ const CMD_CLEAN: Command = Command {
 const CMD_BUILD: Command = Command {
     name: "build",
     summary: "compile and link a native executable",
-    usage: "tea build `<file.py>` [options]",
-    about: "Compile a program and link it into a native executable.",
+    usage: "tea build [<file.py>] [options]",
+    about: "Compile a program or a whole Hydro application and link it into a native executable.",
     options: &[
         OptionRow {
             flags: "-o, --output <OUT>",
-            description: "output path (default: the source file stem)",
+            description: "output path (default: the source stem or project name)",
         },
         OptionRow {
             flags: "--runtime-lib <PATH>",
@@ -428,6 +440,7 @@ const CMD_BUILD: Command = Command {
             flags: "--no-cache",
             description: "do not read or write the build cache (`.tea/cache`)",
         },
+        OPT_USE_HYDRO,
         OPT_NO_UI,
         OPT_JSON,
         OPT_COLOR,
@@ -437,21 +450,23 @@ const CMD_BUILD: Command = Command {
         OPT_HELP,
     ],
     notes: &[
+        "Without a source file, a Hydro project (selected by `--use-hydro-semantics` or by `hydro.toml` with `semantics = \"hydro\"`) is built as a whole application from its `[app] entry`.",
         "The runtime library is embedded in `tea`; it is extracted to `$XDG_CACHE_HOME/tea/runtime/<hash>/libhydro_runtime.a` and reused. `--runtime-lib` and `HYDRO_RUNTIME_LIB` win over it; a copy next to the executable or under `target/debug`/`target/release` is the fallback. The linker is `CC` (default: `cc`).",
+        "The semantics mode is recorded in the AOT artifact and in the cache key; a mismatching artifact is rejected with `HYD0407`.",
         "Build results are cached in `.tea/cache`; a cache failure falls back to a plain build.",
-        "`--flavor` uses the recorded hot-function profile as an optimization hint; a missing flavor is an error.",
+        "`--flavor` uses the recorded hot-function profile as an optimization hint; a missing flavor is an error, and Hydro profiles are stored separately from Python-compatible ones.",
     ],
 };
 
 const CMD_BREW: Command = Command {
     name: "brew",
     summary: "AOT build with optional flavor hints",
-    usage: "tea brew `<file.py>` [options]",
-    about: "AOT-compile a program; brew is the flavor-oriented name for build.",
+    usage: "tea brew [<file.py>] [options]",
+    about: "AOT-compile a program or Hydro application; brew is the flavor-oriented name for build.",
     options: &[
         OptionRow {
             flags: "-o, --output <OUT>",
-            description: "output path (default: the source file stem)",
+            description: "output path (default: the source stem or project name)",
         },
         OptionRow {
             flags: "--runtime-lib <PATH>",
@@ -465,6 +480,7 @@ const CMD_BREW: Command = Command {
             flags: "--no-cache",
             description: "do not read or write the build cache (`.tea/cache`)",
         },
+        OPT_USE_HYDRO,
         OPT_NO_UI,
         OPT_JSON,
         OPT_COLOR,
@@ -474,9 +490,10 @@ const CMD_BREW: Command = Command {
         OPT_HELP,
     ],
     notes: &[
-        "Accepts the same options as `tea build`; `--flavor` passes the hot functions of `.tea/flavors/<NAME>.json` to the code generator.",
+        "Accepts the same options as `tea build`; `--flavor` passes the hot functions of the mode's flavor store to the code generator.",
+        "Without a source file, a Hydro project is built as a whole application from its `[app] entry`.",
         "The runtime library and linker are resolved like `tea build`: the embedded runtime is extracted and cached, `--runtime-lib` and `HYDRO_RUNTIME_LIB` override it, and `CC` selects the linker.",
-        "Build results are cached in `.tea/cache` unless `--no-cache` is given.",
+        "Build results are cached in `.tea/cache` unless `--no-cache` is given; the semantics mode is part of both the cache key and the artifact metadata.",
     ],
 };
 
@@ -498,6 +515,7 @@ const CMD_STEEP: Command = Command {
             flags: "--show",
             description: "print the ten hottest functions after the summary",
         },
+        OPT_USE_HYDRO,
         OPT_JSON,
         OPT_COLOR,
         OPT_NO_COLOR,
@@ -506,7 +524,8 @@ const CMD_STEEP: Command = Command {
         OPT_HELP,
     ],
     notes: &[
-        "Steep runs the Hydro JIT with profile collection enabled, dumps the runtime counters and merges them into `.tea/flavors/<NAME>.json`; repeated runs accumulate.",
+        "Steep runs the Hydro JIT with profile collection enabled, dumps the runtime counters and merges them into a mode-specific flavor store; repeated runs accumulate.",
+        "Python-compatible flavors live in `.tea/flavors/<NAME>.json`; Hydro-native flavors live in `.tea/flavors/hydro/<NAME>.json`, so the two modes never mix.",
         "`--merge` folds an existing flavor into NAME; without a source file only the merge is performed.",
         "The summary is written to stderr, so the program's stdout stays clean.",
     ],
@@ -557,6 +576,7 @@ const CMD_TEST: Command = Command {
             flags: "--json",
             description: "print a JSON array of results on stdout",
         },
+        OPT_USE_HYDRO,
         OPT_COLOR,
         OPT_NO_COLOR,
         OPT_VERBOSE,
@@ -567,6 +587,7 @@ const CMD_TEST: Command = Command {
         "Paths default to the current directory and are searched recursively; hidden entries, `target`, `__pycache__` and `node_modules` are skipped, while explicit files are always used as given.",
         "A test passes when its program exits with status 0; there are no pytest-style assertions.",
         "Every file runs in a child `tea infuse` process, so program state never leaks between tests.",
+        "`--use-hydro-semantics` is passed to each child compile; without it the nearest `hydro.toml` still decides the mode.",
     ],
 };
 
@@ -596,6 +617,7 @@ const CMD_PYTEST: Command = Command {
             flags: "--json",
             description: "print the aggregated result as one JSON object on stdout",
         },
+        OPT_USE_HYDRO,
         OPT_COLOR,
         OPT_NO_COLOR,
         OPT_HELP,
@@ -603,6 +625,7 @@ const CMD_PYTEST: Command = Command {
     notes: &[
         "Paths default to the current directory and are searched recursively for `test_*.py` and `*_test.py`; every file runs in a fresh child process.",
         "Supports `pytest.fixture`, `pytest.mark.parametrize`, `pytest.raises`, `pytest.approx`, skip/xfail markers and ancestor `conftest.py` files.",
+        "`--use-hydro-semantics` compiles each test module in Hydro project mode; without it the nearest `hydro.toml` still decides the mode.",
         "Exit codes: 0 pass, 1 failure, 2 collection or internal error, 5 no tests.",
     ],
 };
@@ -628,6 +651,7 @@ const CMD_FMT: Command = Command {
         "Paths default to the current directory and are searched recursively; hidden entries, `target`, `__pycache__` and `node_modules` are skipped, while explicit files are always used as given.",
         "Only trailing whitespace is removed and the file is terminated by exactly one newline; indentation and line breaks are preserved.",
         "`--check` reports files that would change and exits with status 1 when any do.",
+        "`--use-hydro-semantics` is rejected: formatting does not run a semantics-aware check.",
     ],
 };
 
@@ -646,8 +670,9 @@ const CMD_LINT: Command = Command {
     ],
     notes: &[
         "Paths default to the current directory and are searched recursively; hidden entries, `target`, `__pycache__` and `node_modules` are skipped, while explicit files are always used as given.",
-        "Every `.py` file is type-checked like `tea check`; the command exits with status 1 when any file has diagnostics.",
+        "Every `.py` file is type-checked like `tea check`, resolving the nearest `hydro.toml`; the command exits with status 1 when any file has diagnostics.",
         "`--json` aggregates diagnostics into one JSON array on stderr.",
+        "`--use-hydro-semantics` is rejected: use `tea check --use-hydro-semantics <file>` for an explicit-mode check.",
     ],
 };
 

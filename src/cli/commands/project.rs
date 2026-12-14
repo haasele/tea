@@ -11,13 +11,16 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use crate::cli::args::{parse_project, ProjectOptions, Verbosity};
-use crate::cli::{CliError, CliResult};
+use crate::cli::{diag, CliError, CliResult};
 
 const MAIN_PY: &str = "print(\"Hello, Hydro!\")\n";
 const GITIGNORE: &str = ".tea/\n__pycache__/\n";
 
 pub(crate) fn cmd_new(args: &[OsString], verbosity: Verbosity) -> CliResult {
     let options = parse_project(args, "new", true, verbosity)?;
+    if options.use_hydro_semantics {
+        return init_hydro(&options);
+    }
     if options.path.exists() {
         if !options.path.is_dir() {
             return Err(CliError::new(
@@ -53,6 +56,9 @@ pub(crate) fn cmd_new(args: &[OsString], verbosity: Verbosity) -> CliResult {
 
 pub(crate) fn cmd_init(args: &[OsString], verbosity: Verbosity) -> CliResult {
     let options: ProjectOptions = parse_project(args, "init", false, verbosity)?;
+    if options.use_hydro_semantics {
+        return init_hydro(&options);
+    }
     if !options.path.is_dir() {
         return Err(CliError::new(
             1,
@@ -63,6 +69,32 @@ pub(crate) fn cmd_init(args: &[OsString], verbosity: Verbosity) -> CliResult {
         ));
     }
     scaffold(&options.path, options.force, options.verbosity)
+}
+
+/// `tea init/new --use-hydro-semantics`: write the Hydro project layout via
+/// the frontend's `init_project`, which refuses to overwrite existing files.
+fn init_hydro(options: &ProjectOptions) -> CliResult {
+    let name = project_name(&options.path);
+    let files = hydro_frontend::init_project(&options.path, &name).map_err(|diagnostics| {
+        let diagnostic_options = diag::Options {
+            verbosity: options.verbosity,
+            ..diag::Options::default()
+        };
+        let code = diag::report(
+            &diagnostics,
+            None,
+            &options.path,
+            "create the project",
+            &diagnostic_options,
+        );
+        CliError::silent(code)
+    })?;
+    if !options.verbosity.is_quiet() {
+        for file in files {
+            println!("created {}", file.display());
+        }
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn scaffold(directory: &Path, force: bool, verbosity: Verbosity) -> CliResult {

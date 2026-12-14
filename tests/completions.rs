@@ -68,6 +68,7 @@ const OPTIONS: &[&str] = &[
     "--no-banner",
     "--no-ui",
     "--stats",
+    "--use-hydro-semantics",
 ];
 
 fn assert_script_complete(shell: &str, script: &str) {

@@ -178,9 +178,13 @@ pub(crate) fn apply_diag_flag(
 
 /// Parse the arguments of commands that take exactly one source file and no
 /// program arguments: `check`, `gc` and the hidden `__spawn`; `--` is allowed.
+///
+/// `allow_semantics` enables `--use-hydro-semantics`; other commands reject it
+/// instead of silently ignoring it.
 pub(crate) fn parse_single_source(
     args: &[OsString],
     command: &str,
+    allow_semantics: bool,
     verbosity: Verbosity,
 ) -> Result<(PathBuf, diag::Options), CliError> {
     let mut file: Option<PathBuf> = None;
@@ -196,6 +200,15 @@ pub(crate) fn parse_single_source(
             continue;
         }
         if !positional_only && text.starts_with('-') && text != "-" {
+            if text == "--use-hydro-semantics" {
+                if allow_semantics {
+                    options.use_hydro_semantics = true;
+                    continue;
+                }
+                return Err(CliError::usage(format!(
+                    "tea: {command}: '--use-hydro-semantics' is not supported by this command"
+                )));
+            }
             if let Some(result) = apply_diag_flag(text.as_ref(), &mut options, command) {
                 result?;
                 continue;
@@ -262,6 +275,10 @@ pub(crate) fn parse_run_args(
             interpret = true;
             continue;
         }
+        if !positional_only && text == "--use-hydro-semantics" {
+            options.use_hydro_semantics = true;
+            continue;
+        }
         if !positional_only && text.starts_with('-') && text != "-" {
             if let Some(result) = apply_diag_flag(text.as_ref(), &mut options, command) {
                 result?;
@@ -282,6 +299,7 @@ pub(crate) fn parse_run_args(
 pub(crate) struct ProjectOptions {
     pub(crate) path: PathBuf,
     pub(crate) force: bool,
+    pub(crate) use_hydro_semantics: bool,
     pub(crate) verbosity: Verbosity,
 }
 
@@ -296,6 +314,7 @@ pub(crate) fn parse_project(
 ) -> Result<ProjectOptions, CliError> {
     let mut path: Option<PathBuf> = None;
     let mut force = false;
+    let mut use_hydro_semantics = false;
     let mut verbosity = verbosity;
     let mut positional_only = false;
 
@@ -313,6 +332,10 @@ pub(crate) fn parse_project(
             match text.as_ref() {
                 "--force" => {
                     force = true;
+                    continue;
+                }
+                "--use-hydro-semantics" => {
+                    use_hydro_semantics = true;
                     continue;
                 }
                 other => {
@@ -342,6 +365,7 @@ pub(crate) fn parse_project(
     Ok(ProjectOptions {
         path,
         force,
+        use_hydro_semantics,
         verbosity,
     })
 }
@@ -351,6 +375,7 @@ pub(crate) fn parse_project(
 /// Positional paths default to the current directory. Diagnostic flags are
 /// accepted so callers can forward them to the compiler; `--check` is only
 /// accepted when `allow_check` is set.
+#[derive(Debug)]
 pub(crate) struct ScanOptions {
     pub(crate) paths: Vec<PathBuf>,
     pub(crate) diagnostics: diag::Options,
@@ -361,6 +386,7 @@ pub(crate) fn parse_scan(
     args: &[OsString],
     command: &str,
     allow_check: bool,
+    allow_semantics: bool,
     verbosity: Verbosity,
 ) -> Result<ScanOptions, CliError> {
     let mut paths = Vec::new();
@@ -381,6 +407,15 @@ pub(crate) fn parse_scan(
             if allow_check && text == "--check" {
                 check = true;
                 continue;
+            }
+            if text == "--use-hydro-semantics" {
+                if allow_semantics {
+                    diagnostics.use_hydro_semantics = true;
+                    continue;
+                }
+                return Err(CliError::usage(format!(
+                    "tea: {command}: '--use-hydro-semantics' is not supported by this command"
+                )));
             }
             if let Some(result) = apply_diag_flag(text.as_ref(), &mut diagnostics, command) {
                 result?;
@@ -654,7 +689,8 @@ pub(crate) fn parse_upgrade(
 }
 
 pub(crate) struct BuildOptions {
-    pub(crate) file: PathBuf,
+    /// Explicit source file; `None` builds the whole `hydro.toml` application.
+    pub(crate) file: Option<PathBuf>,
     pub(crate) output: Option<PathBuf>,
     pub(crate) runtime_lib: Option<PathBuf>,
     pub(crate) no_cache: bool,
@@ -726,6 +762,11 @@ pub(crate) fn parse_build(
                     continue;
                 }
                 other if other.starts_with('-') && other != "-" => {
+                    if other == "--use-hydro-semantics" {
+                        diagnostics.use_hydro_semantics = true;
+                        index += 1;
+                        continue;
+                    }
                     if let Some(name) = other.strip_prefix("--flavor=") {
                         let name = name.to_string();
                         validate_flavor_name(&name, command)?;
@@ -755,8 +796,6 @@ pub(crate) fn parse_build(
         index += 1;
     }
 
-    let file =
-        file.ok_or_else(|| CliError::usage(format!("tea: {command}: missing source file")))?;
     Ok(BuildOptions {
         file,
         output,
@@ -846,6 +885,11 @@ pub(crate) fn parse_steep_args(
                     index += 1;
                     continue;
                 }
+                "--use-hydro-semantics" => {
+                    diagnostics.use_hydro_semantics = true;
+                    index += 1;
+                    continue;
+                }
                 other => {
                     if let Some(name) = other.strip_prefix("--flavor=") {
                         validate_flavor_name(name, "steep")?;
@@ -931,6 +975,10 @@ fn apply_repl_flag(
             return Some(Ok(()));
         }
         _ => {}
+    }
+    if text == "--use-hydro-semantics" {
+        options.diag.use_hydro_semantics = true;
+        return Some(Ok(()));
     }
     apply_diag_flag(text, &mut options.diag, command)
 }
@@ -1145,6 +1193,81 @@ mod tests {
             .as_deref()
             .unwrap_or_default()
             .contains("unsupported option '--bogus'"));
+    }
+
+    #[test]
+    fn run_accepts_the_semantics_flag_before_the_source() {
+        let input = args(&["--use-hydro-semantics", "a.py", "--use-hydro-semantics"]);
+        let (file, options, program_args, _) =
+            super::parse_run_args(&input, "infuse", Verbosity::Normal).unwrap();
+        assert_eq!(file, PathBuf::from("a.py"));
+        assert!(options.use_hydro_semantics);
+        assert_eq!(program_args, ["--use-hydro-semantics"]);
+    }
+
+    #[test]
+    fn test_scan_accepts_the_semantics_flag() {
+        let options = super::parse_scan(
+            &args(&["--use-hydro-semantics", "tests"]),
+            "test",
+            false,
+            true,
+            Verbosity::Normal,
+        )
+        .unwrap();
+        assert!(options.diagnostics.use_hydro_semantics);
+        assert_eq!(options.paths, [PathBuf::from("tests")]);
+    }
+
+    #[test]
+    fn scan_rejects_the_semantics_flag_when_not_supported() {
+        let error = super::parse_scan(
+            &args(&["--use-hydro-semantics", "src"]),
+            "fmt",
+            true,
+            false,
+            Verbosity::Normal,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, 2);
+        assert!(error
+            .message
+            .as_deref()
+            .unwrap_or_default()
+            .contains("'--use-hydro-semantics' is not supported"));
+    }
+
+    #[test]
+    fn build_allows_a_project_without_a_source_file() {
+        let options = super::parse_build(
+            &args(&["--use-hydro-semantics"]),
+            "build",
+            Verbosity::Normal,
+        )
+        .unwrap();
+        assert!(options.file.is_none());
+        assert!(options.diagnostics.use_hydro_semantics);
+    }
+
+    #[test]
+    fn project_parses_the_semantics_flag() {
+        let options = super::parse_project(
+            &args(&["--use-hydro-semantics", "demo"]),
+            "init",
+            false,
+            Verbosity::Normal,
+        )
+        .unwrap();
+        assert!(options.use_hydro_semantics);
+        assert_eq!(options.path, PathBuf::from("demo"));
+    }
+
+    #[test]
+    fn repl_accepts_the_semantics_flag() {
+        let options =
+            super::parse_repl_args(&args(&["--use-hydro-semantics"]), "repl", Verbosity::Normal)
+                .unwrap();
+        assert!(options.diag.use_hydro_semantics);
     }
 
     #[test]

@@ -13,19 +13,37 @@ use std::process::{Command, ExitCode};
 use crate::cli::{CliError, CliResult};
 
 pub(crate) fn cmd_add(args: &[OsString]) -> CliResult {
+    reject_semantics_flag(args, "add")?;
     run_uv("add", args)
 }
 
 pub(crate) fn cmd_remove(args: &[OsString]) -> CliResult {
+    reject_semantics_flag(args, "remove")?;
     run_uv("remove", args)
 }
 
 pub(crate) fn cmd_sync(args: &[OsString]) -> CliResult {
+    reject_semantics_flag(args, "sync")?;
     run_uv("sync", args)
 }
 
 pub(crate) fn cmd_lock(args: &[OsString]) -> CliResult {
+    reject_semantics_flag(args, "lock")?;
     run_uv("lock", args)
+}
+
+/// Pure uv passthrough commands do not compile anything, so the semantics
+/// flag has no meaning and must never be silently forwarded to `uv`.
+fn reject_semantics_flag(args: &[OsString], command: &str) -> Result<(), CliError> {
+    if args
+        .iter()
+        .any(|arg| arg.to_string_lossy() == "--use-hydro-semantics")
+    {
+        return Err(CliError::usage(format!(
+            "tea: {command}: '--use-hydro-semantics' is not supported by this command"
+        )));
+    }
+    Ok(())
 }
 
 /// The `uv` executable, overridable through `TEA_UV`.
