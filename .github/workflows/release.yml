@@ -41,7 +41,10 @@ env:
 jobs:
   tea:
     name: version, build and publish tea (x86_64 Linux)
-    runs-on: ubuntu-latest
+    # Build on the oldest supported runner: a Rust binary requires at least the
+    # glibc it was linked against, so the build machine sets the minimum
+    # system the release runs on (glibc 2.35 here).
+    runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
       - name: Checkout Tea (full history and tags)
@@ -177,6 +180,11 @@ jobs:
           # gdbm_compat archive needs gdbm symbols that come later on the line.
           export RUSTFLAGS="${RUSTFLAGS:-} -L native=$static_dir -C link-arg=-lgdbm"
           TEA_RELEASE_VERSION="${TAG#v}" cargo build --release --locked
+
+          newest_glibc="$(objdump -T target/release/tea | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -n 1)"
+          echo "newest glibc symbol required: $newest_glibc"
+          [ "$(printf '%s\nGLIBC_2.35\n' "$newest_glibc" | sort -V | tail -n 1)" = "GLIBC_2.35" ] \
+            || { echo "tea needs $newest_glibc, newer than the glibc 2.35 baseline"; exit 1; }
 
           unwanted="$(ldd target/release/tea | grep -E 'lib(bz2|lzma|z|zstd|expat|sqlite3|gdbm|gdbm_compat)\.so' || true)"
           if [ -n "$unwanted" ]; then
