@@ -895,6 +895,11 @@ fn run_linker(object: &Path, runtime: &Path, output: &Path) -> Result<(), LinkFa
         .arg("-lpthread")
         .arg("-ldl")
         .arg("-lm")
+        // `shm_open` lives in librt and `openpty`/`forkpty`/`login_tty` in
+        // libutil before glibc 2.34 merged both into libc (RHEL 8 has 2.28).
+        // Newer glibc ships empty stubs, so the flags are harmless there.
+        .arg("-lrt")
+        .arg("-lutil")
         .args(system_library_flags(&[
             "z",
             "sqlite3",
