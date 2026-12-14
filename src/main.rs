@@ -10,12 +10,14 @@
 
 mod cli;
 mod profile;
+mod stdlib_embed;
 
 use std::env;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    stdlib_embed::install();
     let args: Vec<OsString> = env::args_os().skip(1).collect();
 
     // A panic here is a compiler bug, not a user error. Catching it keeps the
