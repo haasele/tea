@@ -891,6 +891,13 @@ fn run_linker(object: &Path, runtime: &Path, output: &Path) -> Result<(), LinkFa
     if cfg!(target_os = "linux") {
         command.arg("-Wl,--export-dynamic");
     }
+    // `--as-needed` drops every library the program does not reference. The
+    // optional compression/database libraries are opened lazily by the runtime
+    // (`lazy_c_lib!`), so they must not become startup dependencies of every
+    // binary (about 0.6 ms of dynamic loading per process).
+    if cfg!(target_os = "linux") {
+        command.arg("-Wl,--as-needed");
+    }
     command
         .arg("-lpthread")
         .arg("-ldl")
