@@ -468,3 +468,71 @@ fn help_documents_the_semantics_flag_for_supported_commands() {
         );
     }
 }
+
+/// `[targets.NAME]`, the default entry and the generated `pyproject.toml`.
+#[test]
+fn named_targets_and_default_entry() {
+    let dir = TestDir::new("targets");
+    let (code, _out, err) = run_in(dir.path(), &["init", "--use-hydro-semantics", "demo"]);
+    assert_eq!(code, 0, "init failed:\n{err}");
+    let project = dir.path().join("demo");
+    let pyproject =
+        std::fs::read_to_string(project.join("pyproject.toml")).expect("pyproject.toml");
+    assert!(pyproject.contains("name = \"demo\""), "{pyproject}");
+
+    let toml_path = project.join("hydro.toml");
+    let mut toml = std::fs::read_to_string(&toml_path).expect("hydro.toml");
+    toml.push_str(
+        "\n[targets.dev]\nmode = \"infuse\"\n\n[targets.release]\nmode = \"brew\"\noutput = \"dist/app\"\n",
+    );
+    std::fs::write(&toml_path, toml).expect("write hydro.toml");
+
+    // Without a source, `infuse` and `run` use `[app] entry`; a target name works too.
+    for args in [
+        &["infuse"][..],
+        &["infuse", "dev"],
+        &["run"],
+        &["run", "dev"],
+    ] {
+        let (code, stdout, stderr) = run_in(&project, args);
+        assert_eq!(code, 0, "{args:?} failed:\n{stderr}");
+        assert_eq!(stdout, "Hello, Hydro!\n", "{args:?}");
+    }
+
+    // A target runs only with its own mode.
+    let (code, _out, err) = run_in(&project, &["infuse", "release"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("brew target"), "{err}");
+    let (code, _out, err) = run_in(&project, &["brew", "dev"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("infuse target"), "{err}");
+
+    // A bad table is a configuration error.
+    std::fs::write(
+        &toml_path,
+        std::fs::read_to_string(&toml_path).unwrap() + "\n[targets.dev]\n",
+    )
+    .unwrap();
+    let (code, _out, err) = run_in(&project, &["infuse", "dev"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("duplicate target"), "{err}");
+}
+
+#[test]
+fn brew_target_builds_to_its_output() {
+    if !runtime_lib_present() {
+        return;
+    }
+    let dir = TestDir::new("brew-target");
+    let (code, _out, err) = run_in(dir.path(), &["init", "--use-hydro-semantics", "demo"]);
+    assert_eq!(code, 0, "{err}");
+    let project = dir.path().join("demo");
+    let toml_path = project.join("hydro.toml");
+    let toml = std::fs::read_to_string(&toml_path).unwrap()
+        + "\n[targets.release]\nmode = \"brew\"\noutput = \"dist/app\"\n";
+    std::fs::write(&toml_path, toml).unwrap();
+    std::fs::create_dir_all(project.join("dist")).unwrap();
+    let (code, _out, err) = run_in(&project, &["brew", "release"]);
+    assert_eq!(code, 0, "brew failed:\n{err}");
+    assert!(project.join("dist/app").is_file());
+}

@@ -212,6 +212,7 @@ const CMD_INFUSE: Command = Command {
     notes: &[
         "Options are only recognized before the source file; later arguments are passed to the program verbatim (`sys.argv[0]` is the source path).",
         "With `--interpret`, the frontend IR is executed by the tree-walk interpreter instead of the JIT.",
+        "In a Hydro project, a name instead of a file selects a `[targets.NAME]` table from `hydro.toml`; without any argument `[app] entry` runs. A file or path always wins over a target of the same name.",
         "A failed compile prints diagnostics on stderr and exits with status 1; a failing program returns its own exit status.",
     ],
 };

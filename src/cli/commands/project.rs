@@ -89,6 +89,18 @@ fn init_hydro(options: &ProjectOptions) -> CliResult {
         );
         CliError::silent(code)
     })?;
+    // `uv sync`/`tea sync`/`tea add` need a pyproject.toml; never overwrite one.
+    let pyproject_path = options.path.join("pyproject.toml");
+    let mut files = files;
+    if !pyproject_path.exists() {
+        fs::write(&pyproject_path, pyproject(&name)).map_err(|error| {
+            CliError::new(
+                2,
+                format!("tea: cannot write '{}': {error}", pyproject_path.display()),
+            )
+        })?;
+        files.push(pyproject_path);
+    }
     if !options.verbosity.is_quiet() {
         for file in files {
             println!("created {}", file.display());

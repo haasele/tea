@@ -22,6 +22,14 @@ use crate::cli::ui::{self, Ui};
 use crate::cli::{CliError, CliResult};
 
 pub(crate) fn cmd_infuse(args: &[OsString], verbosity: Verbosity) -> CliResult {
+    let resolved;
+    let args = match super::targets::resolve_run("infuse", args, false)? {
+        super::targets::Resolution::Rewritten(new) => {
+            resolved = new;
+            &resolved[..]
+        }
+        super::targets::Resolution::Unchanged => args,
+    };
     let (file, options, program_args, interpret) = parse_run_args(args, "infuse", verbosity)?;
     if interpret {
         return compile_and_run_interpreted(&file, &options, program_args);

@@ -19,6 +19,7 @@ mod repl;
 mod run;
 mod scan;
 mod steep;
+mod targets;
 mod test;
 mod update;
 mod upgrade;

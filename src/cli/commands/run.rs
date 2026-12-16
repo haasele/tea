@@ -16,6 +16,14 @@ use crate::cli::ui::Ui;
 use crate::cli::{CliError, CliResult};
 
 pub(crate) fn cmd_run(args: &[OsString], verbosity: Verbosity) -> CliResult {
+    // A `[targets.NAME]` (or the application entry of a Hydro project) runs
+    // on the Hydro engine; everything else stays a `uv run` passthrough.
+    match super::targets::resolve_run("run", args, true)? {
+        super::targets::Resolution::Rewritten(new) => {
+            return super::infuse::cmd_infuse(&new, verbosity)
+        }
+        super::targets::Resolution::Unchanged => {}
+    }
     if requests_hydro_semantics(args) {
         let (file, options, program_args, _interpret) = parse_run_args(args, "run", verbosity)?;
         let ui = Ui::detect(options.color, options.verbosity, options.no_ui);

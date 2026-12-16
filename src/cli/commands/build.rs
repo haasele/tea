@@ -33,6 +33,18 @@ pub(crate) fn cmd_brew(args: &[OsString], verbosity: Verbosity) -> CliResult {
 }
 
 fn build(args: &[OsString], verbosity: Verbosity, command: &str) -> CliResult {
+    let resolved;
+    let args = if command == "brew" {
+        match super::targets::resolve_brew(args)? {
+            super::targets::Resolution::Rewritten(new) => {
+                resolved = new;
+                &resolved[..]
+            }
+            super::targets::Resolution::Unchanged => args,
+        }
+    } else {
+        args
+    };
     let options = parse_build(args, command, verbosity)?;
     let verbose = options.diagnostics.verbosity.is_verbose();
     // `--json` is a machine-readable diagnostics mode: keep success output out
