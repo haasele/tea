@@ -168,7 +168,7 @@ jobs:
             -e TAG="$TAG" \
             -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
             -e WORKSPACE_NAME="$(basename "$GITHUB_WORKSPACE")" \
-            docker.io/library/almalinux:8 \
+            public.ecr.aws/docker/library/almalinux:8 \
             bash scripts/release-build-el8.sh
 
       - name: Install native development libraries (modern)
