@@ -7,10 +7,6 @@ snippets = ["./snippets/hydro.json"]
 authors = ["haasele"]
 repository = "https://github.com/haasele/tea"
 
-[grammars.python]
-repository = "https://github.com/tree-sitter/tree-sitter-python"
-commit = "26855eabccb19c6abf499fbc5b8dc7cc9ab8bc64"
-
 [language_servers.tea]
 name = "Tea"
 languages = ["Hydro", "Python", "TOML"]
