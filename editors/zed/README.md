@@ -27,3 +27,11 @@ shim; the Rust toolchain must be installed via rustup).
 Zed has no extension API for status-bar items or tree views, so the Hydro layer view and
 `hydro.toml` target picker of the VS Code extension have no Zed counterpart; targets are
 run through `tea infuse <target>` in the terminal.
+
+## Completion for packages
+
+`.hy` files run two language servers: `tea` (diagnostics, composables after `run`, `hydro.toml`)
+and *Pyright (Hydro)*, which completes the standard library and installed third-party packages
+(`docker.`, `numpy.`, ...). Pyright comes from `basedpyright-langserver`/`pyright-langserver` on
+`PATH` or is installed through npm on first use. Packages must be installed in an environment
+Pyright can see (a `.venv` in the project root, or the interpreter on `PATH`).

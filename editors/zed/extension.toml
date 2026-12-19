@@ -10,3 +10,11 @@ repository = "https://github.com/haasele/tea"
 [language_servers.tea]
 name = "Tea"
 languages = ["Hydro", "Python", "TOML"]
+
+# Pyright for .hy files: completion for the standard library and installed packages.
+[language_servers.hydro-pyright]
+name = "Pyright (Hydro)"
+languages = ["Hydro"]
+
+[language_servers.hydro-pyright.language_ids]
+Hydro = "python"
