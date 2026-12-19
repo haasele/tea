@@ -80,7 +80,11 @@ impl SteepUi {
     pub(crate) fn start(caps: &Capabilities) -> SteepUi {
         let stop = Arc::new(AtomicBool::new(false));
         if !caps.animate {
-            return SteepUi { shared: None, stop, thread: None };
+            return SteepUi {
+                shared: None,
+                stop,
+                thread: None,
+            };
         }
         let shared = Arc::new(Mutex::new(State {
             stage: Stage::Looking,
@@ -94,7 +98,11 @@ impl SteepUi {
             let caps = caps.clone();
             thread::spawn(move || render_loop(&shared, &stop, &caps))
         };
-        SteepUi { shared: Some(shared), stop, thread: Some(handle) }
+        SteepUi {
+            shared: Some(shared),
+            stop,
+            thread: Some(handle),
+        }
     }
 
     pub(crate) fn stage(&self, stage: Stage, detail: &str) {
@@ -163,7 +171,11 @@ fn render_loop(shared: &Mutex<State>, stop: &AtomicBool, caps: &Capabilities) {
             out.push_str(line);
             out.push('\n');
         }
-        if err.write_all(out.as_bytes()).and_then(|()| err.flush()).is_err() {
+        if err
+            .write_all(out.as_bytes())
+            .and_then(|()| err.flush())
+            .is_err()
+        {
             return;
         }
         drawn = true;
@@ -192,7 +204,14 @@ fn paint(caps: &Capabilities, code: &str, text: &str) -> String {
 fn render_frame(state: &State, shown: f64, frame: usize, caps: &Capabilities) -> Vec<String> {
     let progress = (shown / 1000.0).clamp(0.0, 1.0);
     let (steam, wave, fill_full, fill_part, bar_full, bar_empty) = if caps.unicode {
-        (['\u{2219}', '\u{02da}', '\u{00b7}', ' '], ['~', '\u{2248}'], '\u{2588}', '\u{2593}', '\u{2501}', '\u{2500}')
+        (
+            ['\u{2219}', '\u{02da}', '\u{00b7}', ' '],
+            ['~', '\u{2248}'],
+            '\u{2588}',
+            '\u{2593}',
+            '\u{2501}',
+            '\u{2500}',
+        )
     } else {
         (['.', 'o', '\'', ' '], ['~', '-'], '#', '=', '=', '-')
     };
@@ -204,7 +223,11 @@ fn render_frame(state: &State, shown: f64, frame: usize, caps: &Capabilities) ->
         for col in 0..6usize {
             let phase = (frame / 2 + col * 3 + row * 5) % 12;
             let visible = progress > 0.04 && phase < 6 + (progress * 6.0) as usize / 2;
-            let glyph = if !visible { ' ' } else { steam[(phase + row) % 3] };
+            let glyph = if !visible {
+                ' '
+            } else {
+                steam[(phase + row) % 3]
+            };
             line.push(glyph);
             line.push(' ');
         }
@@ -215,9 +238,17 @@ fn render_frame(state: &State, shown: f64, frame: usize, caps: &Capabilities) ->
     let width = 8usize;
     let level = progress * 2.0;
     let mut cup = Vec::new();
-    let top = if caps.unicode { "\u{256d}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{256e}" } else { "+--------+" };
+    let top = if caps.unicode {
+        "\u{256d}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{256e}"
+    } else {
+        "+--------+"
+    };
     let side = if caps.unicode { '\u{2502}' } else { '|' };
-    let bottom = if caps.unicode { "\u{2570}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{256f}" } else { "+--------+" };
+    let bottom = if caps.unicode {
+        "\u{2570}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{256f}"
+    } else {
+        "+--------+"
+    };
     cup.push(format!("  {top}"));
     for (index, interior_row) in (0..2usize).enumerate() {
         // Row 0 is the upper one; the lower fills first.
@@ -226,7 +257,11 @@ fn render_frame(state: &State, shown: f64, frame: usize, caps: &Capabilities) ->
         for x in 0..width {
             let sway = ((frame + x * 2) / 3) % 2;
             if fill >= 1.0 {
-                inner.push(if interior_row == 0 && level < 2.0 { wave[sway] } else { fill_full });
+                inner.push(if interior_row == 0 && level < 2.0 {
+                    wave[sway]
+                } else {
+                    fill_full
+                });
             } else if fill > 0.0 {
                 inner.push(wave[sway]);
             } else {
@@ -237,10 +272,23 @@ fn render_frame(state: &State, shown: f64, frame: usize, caps: &Capabilities) ->
             0 => " \u{256d}\u{2500}\u{256e}",
             _ => " \u{2570}\u{2500}\u{256f}",
         };
-        let handle = if caps.unicode { handle.to_string() } else if index == 0 { " .-.".to_string() } else { " '-'".to_string() };
-        let colored: String = if caps.color { paint(caps, "38;5;173", &inner) } else { inner };
+        let handle = if caps.unicode {
+            handle.to_string()
+        } else if index == 0 {
+            " .-.".to_string()
+        } else {
+            " '-'".to_string()
+        };
+        let colored: String = if caps.color {
+            paint(caps, "38;5;173", &inner)
+        } else {
+            inner
+        };
         let _ = fill_part;
-        cup.push(format!("  {side}{colored}{side}{}", paint(caps, "38;5;137", handle.trim_end())));
+        cup.push(format!(
+            "  {side}{colored}{side}{}",
+            paint(caps, "38;5;137", handle.trim_end())
+        ));
     }
     cup.push(format!("  {bottom}"));
     for line in cup {
@@ -254,7 +302,11 @@ fn render_frame(state: &State, shown: f64, frame: usize, caps: &Capabilities) ->
     let bar = format!(
         "{}{}",
         paint(caps, "38;5;108", &bar_full.to_string().repeat(filled)),
-        paint(caps, "38;5;240", &bar_empty.to_string().repeat(bar_width - filled)),
+        paint(
+            caps,
+            "38;5;240",
+            &bar_empty.to_string().repeat(bar_width - filled)
+        ),
     );
     let bytes = match state.bytes {
         Some((done, Some(total))) => format!("  {} / {}", mib(done), mib(total)),
@@ -263,7 +315,11 @@ fn render_frame(state: &State, shown: f64, frame: usize, caps: &Capabilities) ->
     };
     let dots = ".".repeat((frame / 4) % 4);
     let label = format!("{}{:<3}", state.stage.label(), dots);
-    let detail = if state.detail.is_empty() { String::new() } else { format!(" ({})", state.detail) };
+    let detail = if state.detail.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", state.detail)
+    };
     rows.push(format!(" {}{detail}", paint(caps, "1", &label)));
     rows.push(format!(" {bar} {percent:>3}%{bytes}"));
     rows.truncate(HEIGHT);
@@ -279,11 +335,22 @@ mod tests {
     use super::*;
 
     fn caps(unicode: bool, color: bool) -> Capabilities {
-        Capabilities { enabled: true, animate: true, color, unicode, width: 80 }
+        Capabilities {
+            enabled: true,
+            animate: true,
+            color,
+            unicode,
+            width: 80,
+        }
     }
 
     fn state(stage: Stage, inner: u32) -> State {
-        State { stage, inner, bytes: None, detail: String::new() }
+        State {
+            stage,
+            inner,
+            bytes: None,
+            detail: String::new(),
+        }
     }
 
     #[test]
@@ -292,7 +359,14 @@ mod tests {
         assert_eq!(state(Stage::Fetching, 500).target(), 400.0);
         assert_eq!(state(Stage::Installing, 1000).target(), 1000.0);
         // Stage spans tile the bar without gaps.
-        let order = [Stage::Looking, Stage::Fetching, Stage::Verifying, Stage::Unpacking, Stage::Testing, Stage::Installing];
+        let order = [
+            Stage::Looking,
+            Stage::Fetching,
+            Stage::Verifying,
+            Stage::Unpacking,
+            Stage::Testing,
+            Stage::Installing,
+        ];
         for pair in order.windows(2) {
             assert_eq!(pair[0].span().1, pair[1].span().0);
         }
@@ -303,7 +377,12 @@ mod tests {
         for (unicode, color) in [(true, true), (false, false), (true, false)] {
             for frame in 0..40 {
                 for shown in [0.0, 250.0, 700.0, 1000.0] {
-                    let lines = render_frame(&state(Stage::Fetching, 300), shown, frame, &caps(unicode, color));
+                    let lines = render_frame(
+                        &state(Stage::Fetching, 300),
+                        shown,
+                        frame,
+                        &caps(unicode, color),
+                    );
                     assert_eq!(lines.len(), HEIGHT, "unicode={unicode} color={color}");
                 }
             }
@@ -321,7 +400,12 @@ mod tests {
     #[test]
     fn the_cup_fills_with_progress_and_the_bar_reports_it() {
         let empty = render_frame(&state(Stage::Looking, 0), 0.0, 3, &caps(false, false));
-        let full = render_frame(&state(Stage::Installing, 1000), 1000.0, 3, &caps(false, false));
+        let full = render_frame(
+            &state(Stage::Installing, 1000),
+            1000.0,
+            3,
+            &caps(false, false),
+        );
         assert!(!empty.concat().contains('#'));
         assert!(full.concat().contains('#'));
         assert!(full.last().unwrap().contains("100%"));
@@ -350,8 +434,19 @@ mod tests {
     #[test]
     #[ignore = "prints frames for a visual check: cargo test steep_preview -- --ignored --nocapture"]
     fn steep_preview() {
-        for (frame, shown) in [(0usize, 0.0), (6, 300.0), (12, 600.0), (18, 850.0), (24, 1000.0)] {
-            for line in render_frame(&state(Stage::Fetching, 500), shown, frame, &caps(true, false)) {
+        for (frame, shown) in [
+            (0usize, 0.0),
+            (6, 300.0),
+            (12, 600.0),
+            (18, 850.0),
+            (24, 1000.0),
+        ] {
+            for line in render_frame(
+                &state(Stage::Fetching, 500),
+                shown,
+                frame,
+                &caps(true, false),
+            ) {
                 println!("{line}");
             }
             println!("----");

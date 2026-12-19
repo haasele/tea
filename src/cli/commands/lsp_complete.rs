@@ -30,29 +30,46 @@ pub(crate) fn scan_composables(root: &Path) -> Vec<Composable> {
     files.sort();
     let mut out = Vec::new();
     for file in files {
-        let Ok(relative) = file.strip_prefix(&base) else { continue };
+        let Ok(relative) = file.strip_prefix(&base) else {
+            continue;
+        };
         let mut parts: Vec<String> = relative
             .components()
             .map(|c| c.as_os_str().to_string_lossy().into_owned())
             .collect();
         let Some(last) = parts.pop() else { continue };
-        let Some(stem) = last.strip_suffix(".hy").or_else(|| last.strip_suffix(".py")) else { continue };
+        let Some(stem) = last
+            .strip_suffix(".hy")
+            .or_else(|| last.strip_suffix(".py"))
+        else {
+            continue;
+        };
         if stem != "__init__" {
             parts.push(stem.to_string());
         }
         let namespace = parts.join(".");
-        let Ok(text) = fs::read_to_string(&file) else { continue };
+        let Ok(text) = fs::read_to_string(&file) else {
+            continue;
+        };
         for (name, signature) in top_level_defs(&text) {
             if name.starts_with('_') {
                 continue;
             }
-            let address = if namespace.is_empty() { name.clone() } else { format!("{namespace}.{name}") };
-            let short = (parts.last().map(String::as_str) == Some(name.as_str())).then(|| namespace.clone());
+            let address = if namespace.is_empty() {
+                name.clone()
+            } else {
+                format!("{namespace}.{name}")
+            };
+            let short = (parts.last().map(String::as_str) == Some(name.as_str()))
+                .then(|| namespace.clone());
             out.push(Composable {
                 address,
                 short,
                 signature,
-                file: format!("composables/{}", relative.to_string_lossy().replace('\\', "/")),
+                file: format!(
+                    "composables/{}",
+                    relative.to_string_lossy().replace('\\', "/")
+                ),
             });
         }
     }
@@ -60,7 +77,9 @@ pub(crate) fn scan_composables(root: &Path) -> Vec<Composable> {
 }
 
 fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else { return };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -79,7 +98,9 @@ fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
 pub(crate) fn top_level_defs(text: &str) -> Vec<(String, String)> {
     let mut defs = Vec::new();
     for line in text.lines() {
-        let rest = line.strip_prefix("async def ").or_else(|| line.strip_prefix("def "));
+        let rest = line
+            .strip_prefix("async def ")
+            .or_else(|| line.strip_prefix("def "));
         let Some(rest) = rest else { continue };
         let Some(open) = rest.find('(') else { continue };
         let name = rest[..open].trim();
@@ -103,7 +124,13 @@ pub(crate) fn composable_items(root: &Path, line_text: &str, character: usize) -
     let trimmed = prefix.trim_start();
     let after_run = trimmed
         .rsplit_once("run ")
-        .map(|(before, _)| before.is_empty() || !before.chars().last().is_some_and(|c| c.is_alphanumeric() || c == '_'))
+        .map(|(before, _)| {
+            before.is_empty()
+                || !before
+                    .chars()
+                    .last()
+                    .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        })
         .unwrap_or(false);
     let mut items = Vec::new();
     for c in scan_composables(root) {
@@ -129,7 +156,10 @@ pub(crate) fn composable_items(root: &Path, line_text: &str, character: usize) -
 }
 
 const SECTIONS: &[(&str, &str)] = &[
-    ("project", "Project name and the `semantics = \"hydro\"` switch"),
+    (
+        "project",
+        "Project name and the `semantics = \"hydro\"` switch",
+    ),
     ("types", "Type mode (`strict`, `implied`, `none`)"),
     ("app", "Application entry module"),
     ("conventions", "Naming conventions"),
@@ -214,15 +244,28 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tea-lsp-complete-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("composables/network")).unwrap();
-        fs::write(dir.join("composables/greeting.hy"), "def greeting(name: str) -> str:\n    return name\n\ndef _hidden():\n    pass\n").unwrap();
-        fs::write(dir.join("composables/network/reuse_tcp.py"), "async def connect(host: str, port: int):\n    pass\n").unwrap();
+        fs::write(
+            dir.join("composables/greeting.hy"),
+            "def greeting(name: str) -> str:\n    return name\n\ndef _hidden():\n    pass\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("composables/network/reuse_tcp.py"),
+            "async def connect(host: str, port: int):\n    pass\n",
+        )
+        .unwrap();
         dir
     }
 
     #[test]
     fn defs_are_found_at_column_zero_only() {
-        let defs = top_level_defs("def a(x):\n    def inner(y):\n        pass\nasync def b():\n    pass\n");
-        assert_eq!(defs.iter().map(|d| d.0.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        let defs = top_level_defs(
+            "def a(x):\n    def inner(y):\n        pass\nasync def b():\n    pass\n",
+        );
+        assert_eq!(
+            defs.iter().map(|d| d.0.as_str()).collect::<Vec<_>>(),
+            ["a", "b"]
+        );
         assert_eq!(defs[0].1, "(x)");
     }
 
@@ -230,7 +273,10 @@ mod tests {
     fn composables_get_addresses_and_shorthand() {
         let list = scan_composables(&project());
         let addresses: Vec<_> = list.iter().map(|c| c.address.as_str()).collect();
-        assert_eq!(addresses, ["greeting.greeting", "network.reuse_tcp.connect"]);
+        assert_eq!(
+            addresses,
+            ["greeting.greeting", "network.reuse_tcp.connect"]
+        );
         assert_eq!(list[0].short.as_deref(), Some("greeting"));
         assert_eq!(list[1].short, None);
     }

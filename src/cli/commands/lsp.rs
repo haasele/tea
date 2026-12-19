@@ -79,7 +79,9 @@ impl Server {
             }
             "exit" => return Ok(true),
             "textDocument/didChange" => {
-                let uri = message.pointer("/params/textDocument/uri").and_then(Value::as_str);
+                let uri = message
+                    .pointer("/params/textDocument/uri")
+                    .and_then(Value::as_str);
                 let text = message
                     .pointer("/params/contentChanges")
                     .and_then(Value::as_array)
@@ -91,31 +93,52 @@ impl Server {
                 }
             }
             "textDocument/completion" => {
-                let uri = message.pointer("/params/textDocument/uri").and_then(Value::as_str).unwrap_or("");
-                let line = message.pointer("/params/position/line").and_then(Value::as_u64).unwrap_or(0) as usize;
-                let character =
-                    message.pointer("/params/position/character").and_then(Value::as_u64).unwrap_or(0) as usize;
+                let uri = message
+                    .pointer("/params/textDocument/uri")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let line = message
+                    .pointer("/params/position/line")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0) as usize;
+                let character = message
+                    .pointer("/params/position/character")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0) as usize;
                 let items = self.complete(uri, line, character);
                 respond(out, id, json!({ "isIncomplete": false, "items": items }))?;
             }
             "textDocument/didOpen" => {
                 if let (Some(uri), Some(text)) = (
-                    message.pointer("/params/textDocument/uri").and_then(Value::as_str),
-                    message.pointer("/params/textDocument/text").and_then(Value::as_str),
+                    message
+                        .pointer("/params/textDocument/uri")
+                        .and_then(Value::as_str),
+                    message
+                        .pointer("/params/textDocument/text")
+                        .and_then(Value::as_str),
                 ) {
                     self.documents.insert(uri.to_string(), text.to_string());
                 }
-                if let Some(uri) = message.pointer("/params/textDocument/uri").and_then(Value::as_str) {
+                if let Some(uri) = message
+                    .pointer("/params/textDocument/uri")
+                    .and_then(Value::as_str)
+                {
                     self.check(uri, out)?;
                 }
             }
             "textDocument/didSave" => {
-                if let Some(uri) = message.pointer("/params/textDocument/uri").and_then(Value::as_str) {
+                if let Some(uri) = message
+                    .pointer("/params/textDocument/uri")
+                    .and_then(Value::as_str)
+                {
                     self.check(uri, out)?;
                 }
             }
             "textDocument/didClose" => {
-                if let Some(uri) = message.pointer("/params/textDocument/uri").and_then(Value::as_str) {
+                if let Some(uri) = message
+                    .pointer("/params/textDocument/uri")
+                    .and_then(Value::as_str)
+                {
                     self.documents.remove(uri);
                     if self.published.remove(uri).is_some() {
                         publish(out, uri, Vec::new())?;
@@ -133,7 +156,9 @@ impl Server {
     }
 
     fn complete(&self, uri: &str, line: usize, character: usize) -> Vec<Value> {
-        let Some(path) = uri_to_path(uri) else { return Vec::new() };
+        let Some(path) = uri_to_path(uri) else {
+            return Vec::new();
+        };
         let text = match self.documents.get(uri) {
             Some(text) => text.clone(),
             None => std::fs::read_to_string(&path).unwrap_or_default(),
@@ -144,12 +169,16 @@ impl Server {
         if !is_source(&path) {
             return Vec::new();
         }
-        let Some(root) = project_root(&path) else { return Vec::new() };
+        let Some(root) = project_root(&path) else {
+            return Vec::new();
+        };
         composable_items(&root, text.lines().nth(line).unwrap_or(""), character)
     }
 
     fn check(&mut self, uri: &str, out: &mut impl Write) -> io::Result<()> {
-        let Some(path) = uri_to_path(uri) else { return Ok(()) };
+        let Some(path) = uri_to_path(uri) else {
+            return Ok(());
+        };
         if !is_source(&path) {
             return Ok(());
         }
@@ -165,17 +194,24 @@ fn is_source(path: &Path) -> bool {
 
 /// Runs `tea check --json <file>` and converts the result to LSP diagnostics.
 fn run_check(path: &Path) -> Vec<Value> {
-    let Ok(exe) = std::env::current_exe() else { return Vec::new() };
+    let Ok(exe) = std::env::current_exe() else {
+        return Vec::new();
+    };
     let root = project_root(path);
     let output = Command::new(exe)
         .args(["check", "--json", "--no-color"])
         .arg(path)
-        .current_dir(root.as_deref().unwrap_or_else(|| path.parent().unwrap_or(Path::new("."))))
+        .current_dir(
+            root.as_deref()
+                .unwrap_or_else(|| path.parent().unwrap_or(Path::new("."))),
+        )
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .output();
-    let Ok(output) = output else { return Vec::new() };
+    let Ok(output) = output else {
+        return Vec::new();
+    };
     let text = String::from_utf8_lossy(&output.stderr);
     let source = std::fs::read_to_string(path).unwrap_or_default();
     parse_check_output(&text, &source, path, root.as_deref())
@@ -183,7 +219,10 @@ fn run_check(path: &Path) -> Vec<Value> {
 
 /// Nearest directory above `path` that holds a `hydro.toml`.
 fn project_root(path: &Path) -> Option<PathBuf> {
-    path.ancestors().skip(1).find(|dir| dir.join("hydro.toml").is_file()).map(Path::to_path_buf)
+    path.ancestors()
+        .skip(1)
+        .find(|dir| dir.join("hydro.toml").is_file())
+        .map(Path::to_path_buf)
 }
 
 /// Converts the JSON array printed by `tea check --json` into LSP diagnostics
@@ -229,7 +268,10 @@ pub(crate) fn parse_check_output(
             end_col = start_col + 1;
         }
         let code = item.get("code").and_then(Value::as_str).unwrap_or("");
-        let message = item.get("message").and_then(Value::as_str).unwrap_or("diagnostic");
+        let message = item
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("diagnostic");
         let message = match item.get("help").and_then(Value::as_str) {
             Some(help) => format!("{message}\nhelp: {help}"),
             None => message.to_string(),
@@ -300,12 +342,20 @@ fn publish(out: &mut impl Write, uri: &str, diagnostics: Vec<Value>) -> io::Resu
 
 fn respond(out: &mut impl Write, id: Option<Value>, result: Value) -> io::Result<()> {
     match id {
-        Some(id) => write_message(out, &json!({ "jsonrpc": "2.0", "id": id, "result": result })),
+        Some(id) => write_message(
+            out,
+            &json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+        ),
         None => Ok(()),
     }
 }
 
-fn respond_error(out: &mut impl Write, id: Option<Value>, code: i64, message: &str) -> io::Result<()> {
+fn respond_error(
+    out: &mut impl Write,
+    id: Option<Value>,
+    code: i64,
+    message: &str,
+) -> io::Result<()> {
     write_message(
         out,
         &json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
@@ -334,7 +384,9 @@ fn read_message(input: &mut impl BufRead) -> io::Result<Option<Value>> {
             length = value.trim().parse().ok();
         }
     }
-    let Some(length) = length else { return Ok(Some(Value::Null)) };
+    let Some(length) = length else {
+        return Ok(Some(Value::Null));
+    };
     let mut body = vec![0u8; length];
     input.read_exact(&mut body)?;
     Ok(serde_json::from_slice(&body).ok().or(Some(Value::Null)))
@@ -355,13 +407,21 @@ mod tests {
     fn check_output_becomes_lsp_diagnostics() {
         let stderr = r#"[{"file":"a.hy","line":2,"col":7,"end_col":12,"code":"HYD0403","message":"unknown composable namespace","help":"write a composable"}]"#;
         let path = Path::new("/p/a.hy");
-        let list = parse_check_output(stderr, "x = 1\nprint(run greeting())\n", path, Some(Path::new("/p")));
+        let list = parse_check_output(
+            stderr,
+            "x = 1\nprint(run greeting())\n",
+            path,
+            Some(Path::new("/p")),
+        );
         assert_eq!(list.len(), 1);
         assert_eq!(list[0]["code"], "HYD0403");
         assert_eq!(list[0]["range"]["start"]["line"], 1);
         assert_eq!(list[0]["range"]["start"]["character"], 6);
         assert_eq!(list[0]["range"]["end"]["character"], 11);
-        assert!(list[0]["message"].as_str().unwrap().contains("help: write a composable"));
+        assert!(list[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("help: write a composable"));
     }
 
     #[test]
@@ -373,14 +433,21 @@ mod tests {
 
     #[test]
     fn uris_decode_to_paths() {
-        assert_eq!(uri_to_path("file:///tmp/a%20b.hy"), Some(PathBuf::from("/tmp/a b.hy")));
+        assert_eq!(
+            uri_to_path("file:///tmp/a%20b.hy"),
+            Some(PathBuf::from("/tmp/a b.hy"))
+        );
         assert_eq!(uri_to_path("http://x"), None);
     }
 
     #[test]
     fn framing_round_trips() {
         let mut buffer = Vec::new();
-        write_message(&mut buffer, &json!({"jsonrpc":"2.0","id":1,"method":"initialize"})).unwrap();
+        write_message(
+            &mut buffer,
+            &json!({"jsonrpc":"2.0","id":1,"method":"initialize"}),
+        )
+        .unwrap();
         let mut reader = io::BufReader::new(buffer.as_slice());
         let message = read_message(&mut reader).unwrap().unwrap();
         assert_eq!(message["method"], "initialize");
@@ -391,10 +458,16 @@ mod tests {
     fn initialize_then_shutdown() {
         let mut server = Server::default();
         let mut out = Vec::new();
-        let exit = server.handle(&json!({"id":1,"method":"initialize"}), &mut out).unwrap();
+        let exit = server
+            .handle(&json!({"id":1,"method":"initialize"}), &mut out)
+            .unwrap();
         assert!(!exit);
-        assert!(String::from_utf8(out.clone()).unwrap().contains("textDocumentSync"));
-        server.handle(&json!({"id":2,"method":"shutdown"}), &mut out).unwrap();
+        assert!(String::from_utf8(out.clone())
+            .unwrap()
+            .contains("textDocumentSync"));
+        server
+            .handle(&json!({"id":2,"method":"shutdown"}), &mut out)
+            .unwrap();
         assert!(server.shutdown_requested);
         assert!(server.handle(&json!({"method":"exit"}), &mut out).unwrap());
     }

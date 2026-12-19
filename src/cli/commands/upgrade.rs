@@ -107,7 +107,9 @@ pub(crate) fn cmd_upgrade(args: &[OsString], verbosity: Verbosity) -> CliResult 
     let (tarball, checksum) = platform_assets(release)?;
     let agent = http_agent();
     ui.stage(Stage::Fetching, &release.version.to_string());
-    let archive = download(&agent, &tarball.url, &mut |done, total| ui.bytes(done, total))?;
+    let archive = download(&agent, &tarball.url, &mut |done, total| {
+        ui.bytes(done, total)
+    })?;
     let checksum_text =
         String::from_utf8_lossy(&download(&agent, &checksum.url, &mut |_, _| {})?).into_owned();
     ui.stage(Stage::Verifying, "sha256");
@@ -475,13 +477,20 @@ fn download(
         .call()
         .map_err(|error| request_error("download", url, error))?;
     let total = response.body().content_length();
-    let read_error =
-        |error: &dyn std::fmt::Display| CliError::new(1, format!("tea: upgrade: cannot read '{url}': {error}"));
-    let mut reader = response.body_mut().with_config().limit(MAX_DOWNLOAD_BODY).reader();
+    let read_error = |error: &dyn std::fmt::Display| {
+        CliError::new(1, format!("tea: upgrade: cannot read '{url}': {error}"))
+    };
+    let mut reader = response
+        .body_mut()
+        .with_config()
+        .limit(MAX_DOWNLOAD_BODY)
+        .reader();
     let mut data = Vec::with_capacity(total.unwrap_or(0).min(MAX_DOWNLOAD_BODY) as usize);
     let mut chunk = [0u8; 32 * 1024];
     loop {
-        let read = reader.read(&mut chunk).map_err(|error| read_error(&error))?;
+        let read = reader
+            .read(&mut chunk)
+            .map_err(|error| read_error(&error))?;
         if read == 0 {
             break;
         }

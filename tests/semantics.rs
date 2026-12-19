@@ -540,10 +540,16 @@ fn brew_target_builds_to_its_output() {
 #[test]
 fn hy_scaffold_runs_from_a_relative_path_and_fmt_normalises_run() {
     let dir = TestDir::new("hy-relative");
-    assert_eq!(run_in(dir.path(), &["init", "--use-hydro-semantics", "demo"]).0, 0);
+    assert_eq!(
+        run_in(dir.path(), &["init", "--use-hydro-semantics", "demo"]).0,
+        0
+    );
     let project = dir.path().join("demo");
     assert!(project.join("composables/greeting.hy").is_file());
-    assert!(!project.join("composables/greeting.py").exists(), "the scaffold must use .hy");
+    assert!(
+        !project.join("composables/greeting.py").exists(),
+        "the scaffold must use .hy"
+    );
 
     let (code, stdout, stderr) = run_in(&project, &["infuse", "executors/main.hy"]);
     assert_eq!(code, 0, "relative infuse failed:\n{stderr}");
@@ -558,7 +564,10 @@ fn hy_scaffold_runs_from_a_relative_path_and_fmt_normalises_run() {
     let (code, _out, err) = run_in(&project, &["fmt", "executors/main.hy"]);
     assert_eq!(code, 0, "fmt failed:\n{err}");
     let formatted = std::fs::read_to_string(&entry).expect("read entry");
-    assert!(formatted.ends_with("x = run greeting.greeting(\"a\")\n"), "{formatted}");
+    assert!(
+        formatted.ends_with("x = run greeting.greeting(\"a\")\n"),
+        "{formatted}"
+    );
 }
 
 #[test]

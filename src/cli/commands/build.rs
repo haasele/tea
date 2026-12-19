@@ -582,7 +582,11 @@ fn module_files(root: &Path) -> Vec<(String, Option<Vec<u8>>)> {
             let path = entry.path();
             if file_type.is_dir() {
                 walk(root, &path, files);
-            } else if file_type.is_file() && path.extension().is_some_and(|ext| ext == "py" || ext == "hy") {
+            } else if file_type.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext == "py" || ext == "hy")
+            {
                 let relative = path
                     .strip_prefix(root)
                     .unwrap_or(&path)

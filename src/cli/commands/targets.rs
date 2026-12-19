@@ -68,7 +68,11 @@ fn first_positional(args: &[OsString]) -> Option<usize> {
 }
 
 fn looks_like_path(text: &str) -> bool {
-    text.contains('/') || text.contains('\\') || text.ends_with(".py") || text.ends_with(".hy") || Path::new(text).exists()
+    text.contains('/')
+        || text.contains('\\')
+        || text.ends_with(".py")
+        || text.ends_with(".hy")
+        || Path::new(text).exists()
 }
 
 /// Turns an entry (`executors.main` or a relative `.py` path) into a file.

@@ -15,8 +15,8 @@
 pub(crate) mod caps;
 pub(crate) mod progress;
 pub(crate) mod render;
-pub(crate) mod steep;
 pub(crate) mod stats;
+pub(crate) mod steep;
 
 use std::env;
 use std::sync::atomic::{AtomicBool, Ordering};
