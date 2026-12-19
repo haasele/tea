@@ -51,10 +51,10 @@ calls the Hydro APIs.
 ```bash
 tea init --use-hydro-semantics demo   # composables/models/executors/... + hydro.toml
 cd demo
-tea check --use-hydro-semantics executors/main.py
-tea infuse --use-hydro-semantics executors/main.py
+tea check --use-hydro-semantics executors/main.hy
+tea infuse --use-hydro-semantics executors/main.hy
 tea build --use-hydro-semantics -o demo
-tea run --use-hydro-semantics executors/main.py
+tea run --use-hydro-semantics executors/main.hy
 ```
 
 The flag selects `SemanticsMode::HydroNative`; it is consumed by Tea and never

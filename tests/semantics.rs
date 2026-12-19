@@ -151,7 +151,7 @@ fn layer_violation_reports_file_line_and_exit_code() {
     assert_eq!(code, 1, "a layer violation must fail:\n{stderr}");
     assert!(stderr.contains("HYD0402"), "missing HYD0402:\n{stderr}");
     assert!(
-        stderr.contains("main.py:1:"),
+        stderr.contains("main.hy:1:"),
         "diagnostic must name file:line:\n{stderr}"
     );
 }
