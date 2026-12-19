@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 use super::caps::Capabilities;
 
 const FRAME: Duration = Duration::from_millis(66);
-/// Lines of the block: two steam rows, the cup (4 rows) and the status line.
-const HEIGHT: usize = 7;
+/// Lines of the block: two steam rows, the cup (4 rows), the stage line and the bar.
+const HEIGHT: usize = 8;
 
 /// Upgrade stages with the share of the bar they cover (permille).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
