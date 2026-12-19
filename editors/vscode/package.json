@@ -1,0 +1,328 @@
+{
+  "name": "tea-hydro",
+  "displayName": "Tea & Hydro",
+  "description": "First-class support for the tea toolchain and Hydro Semantics (.hy files, hydro.toml projects) for the Hydro Python runtime.",
+  "version": "0.1.0",
+  "publisher": "haasele",
+  "license": "UNLICENSED",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/haasele/tea"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters",
+    "Snippets",
+    "Other"
+  ],
+  "keywords": [
+    "tea",
+    "hydro",
+    "python",
+    "hy",
+    "hydro semantics"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:hydro",
+    "onLanguage:python",
+    "workspaceContains:**/hydro.toml",
+    "workspaceContains:**/*.hy"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "hydro",
+        "aliases": [
+          "Hydro",
+          "hydro"
+        ],
+        "extensions": [
+          ".hy"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "hydro",
+        "scopeName": "source.hydro",
+        "path": "./syntaxes/hydro.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "hydro",
+        "path": "./snippets/hydro.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "tea.menu",
+        "title": "Show Commands",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.infuse",
+        "title": "Run File (infuse)",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.run",
+        "title": "Run File (run)",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.brew",
+        "title": "Build Native Executable (brew)",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.build",
+        "title": "Build (build)",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.steep",
+        "title": "Profile File (steep)",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.check",
+        "title": "Check File",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.test",
+        "title": "Run Tests",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.pytest",
+        "title": "Run pytest-style Tests",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.fmt",
+        "title": "Format Project",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.lint",
+        "title": "Lint Project",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.repl",
+        "title": "Open REPL",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.sync",
+        "title": "Sync Dependencies",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.doctor",
+        "title": "Doctor",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.runTarget",
+        "title": "Run hydro.toml Target\u2026",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.showGraph",
+        "title": "Show Dependency Graph",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.initProject",
+        "title": "New Hydro Semantics Project\u2026",
+        "category": "Tea"
+      },
+      {
+        "command": "tea.installHelp",
+        "title": "Install Help",
+        "category": "Tea"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "tea.infuse",
+          "when": "resourceLangId == hydro || resourceLangId == python",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "tea.infuse",
+          "when": "resourceExtname == .hy || resourceExtname == .py",
+          "group": "tea@1"
+        },
+        {
+          "command": "tea.brew",
+          "when": "resourceExtname == .hy || resourceExtname == .py",
+          "group": "tea@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "tea.runTarget",
+          "when": "tea.hydroProject"
+        },
+        {
+          "command": "tea.showGraph",
+          "when": "tea.hydroProject"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "tea",
+          "title": "Tea",
+          "icon": "media/tea.svg"
+        }
+      ]
+    },
+    "views": {
+      "tea": [
+        {
+          "id": "tea.layers",
+          "name": "Hydro Layers",
+          "when": "tea.hydroProject",
+          "contextualTitle": "Hydro Semantics"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "tea.layers",
+        "contents": "No Hydro Semantics project here.\n[New Hydro Semantics project](command:tea.initProject)"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "tea",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "tea subcommand (infuse, brew, test, lint, fmt, ...)"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments after the subcommand."
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "tea",
+        "owner": "tea",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "severity": "error",
+        "pattern": [
+          {
+            "regexp": "^(error|warning)(?:\\[([A-Z0-9]+)\\])?: (.*)$",
+            "severity": 1,
+            "code": 2,
+            "message": 3
+          },
+          {
+            "regexp": "^\\s*--> (.+):(\\d+):(\\d+)$",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ]
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "tea.infuse",
+        "key": "ctrl+alt+r",
+        "when": "editorTextFocus && (editorLangId == hydro || editorLangId == python)"
+      },
+      {
+        "command": "tea.check",
+        "key": "ctrl+alt+c",
+        "when": "editorTextFocus && (editorLangId == hydro || editorLangId == python)"
+      }
+    ],
+    "configuration": {
+      "title": "Tea",
+      "properties": {
+        "tea.path": {
+          "type": "string",
+          "default": "tea",
+          "description": "Path to the tea executable."
+        },
+        "tea.hydroSemantics": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "Detect from the nearest hydro.toml (semantics = \"hydro\").",
+            "Always pass --use-hydro-semantics.",
+            "Never pass --use-hydro-semantics."
+          ],
+          "description": "Whether tea commands and diagnostics use Hydro Semantics."
+        },
+        "tea.check.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Report tea check diagnostics in the editor."
+        },
+        "tea.check.on": {
+          "type": "string",
+          "enum": [
+            "save",
+            "type"
+          ],
+          "default": "save",
+          "description": "Run tea check on save or while typing (saved file contents are checked)."
+        },
+        "tea.check.delay": {
+          "type": "number",
+          "default": 800,
+          "description": "Delay in milliseconds before checking after an edit when tea.check.on is \"type\"."
+        },
+        "tea.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra tea options inserted before the file for run/infuse/brew commands."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "package": "npx --yes @vscode/vsce package --no-dependencies"
+  },
+  "devDependencies": {}
+}
