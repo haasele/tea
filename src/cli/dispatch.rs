@@ -4,10 +4,10 @@ use std::ffi::OsString;
 
 use super::args::{self, GlobalOptions};
 use super::commands::{
-    cmd_add, cmd_brew, cmd_build, cmd_check, cmd_clean, cmd_completions, cmd_doctor, cmd_flavors,
-    cmd_fmt, cmd_gc, cmd_help, cmd_infuse, cmd_init, cmd_install, cmd_interpreter, cmd_lint,
-    cmd_lock, cmd_lsp, cmd_new, cmd_pytest, cmd_pytest_child, cmd_remove, cmd_repl, cmd_run,
-    cmd_spawn, cmd_steep, cmd_sync, cmd_test, cmd_update, cmd_upgrade, cmd_version,
+    cmd_add, cmd_brew, cmd_build, cmd_check, cmd_clean, cmd_completions, cmd_doctor, cmd_find,
+    cmd_flavors, cmd_fmt, cmd_gc, cmd_help, cmd_infuse, cmd_init, cmd_install, cmd_interpreter,
+    cmd_lint, cmd_lock, cmd_lsp, cmd_new, cmd_pytest, cmd_pytest_child, cmd_remove, cmd_repl,
+    cmd_run, cmd_spawn, cmd_steep, cmd_sync, cmd_test, cmd_update, cmd_upgrade, cmd_version,
 };
 use super::{diag, CliError, CliResult};
 
@@ -41,7 +41,11 @@ fn dispatch_parsed(global: GlobalOptions, args: &[OsString]) -> CliResult {
     // `tea <command> --help` shows the command page. The flag is only
     // recognized before the first positional argument, so it is never stolen
     // from a program's own arguments.
-    if !command.starts_with("__") && command != "lsp" && help_requested(&args[1..]) {
+    if !command.starts_with("__")
+        && command != "lsp"
+        && command != "find"
+        && help_requested(&args[1..])
+    {
         return cmd_help(&args[..1], global);
     }
     match command.as_ref() {
@@ -76,6 +80,7 @@ fn dispatch_parsed(global: GlobalOptions, args: &[OsString]) -> CliResult {
         "__spawn" => cmd_spawn(&args[1..], global.verbosity),
         // Language server for editors (Zed); not listed in the help output.
         "lsp" => cmd_lsp(&args[1..], global.verbosity),
+        "find" => cmd_find(&args[1..], global.verbosity),
         "doctor" => cmd_doctor(&args[1..], global.verbosity),
         "completions" => cmd_completions(&args[1..]),
         _ => Err(CliError::usage(format!("tea: unknown command '{command}'"))),
