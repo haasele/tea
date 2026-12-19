@@ -1,0 +1,120 @@
+import hashlib
+
+import numpy as np
+import pytest
+
+from tea_find import cli
+from tea_find.store import split_words
+
+
+class HashEmbedder:
+    name = "hash-test"
+
+    def _vec(self, text):
+        v = np.zeros(64, dtype="float32")
+        for w in split_words(text):
+            v[int(hashlib.md5(w.encode()).hexdigest(), 16) % 64] += 1
+        n = np.linalg.norm(v)
+        return v / n if n else v
+
+    def embed(self, texts):
+        return np.vstack([self._vec(t) for t in texts])
+
+    def embed_query(self, text):
+        return self._vec(text)
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYFIND_HOME", str(tmp_path / "home"))
+    return tmp_path / "home"
+
+
+def run(args, capsys, embedder=None, tui=None):
+    code = cli.main(args, embedder_loader=lambda: embedder, run_tui=tui or (lambda *a, **k: 0))
+    out = capsys.readouterr()
+    return code, out.out, out.err
+
+
+def dbs(home):
+    return sorted(p.name for p in home.glob("*.db")) if home.exists() else []
+
+
+def test_index_builds_a_per_version_database(home, capsys):
+    code, out, err = run(["index", "samplepkg"], capsys, HashEmbedder())
+    assert code == 0 and "samplepkg" in out
+    assert len(dbs(home)) == 1 and dbs(home)[0].startswith("samplepkg-")
+
+
+def test_print_shows_ranked_results_without_the_tui(capsys):
+    code, out, err = run(["samplepkg", "list items", "--print"], capsys, HashEmbedder())
+    assert code == 0
+    assert out.splitlines()[0].startswith("1. samplepkg.list_items")
+    assert "List items." in out
+
+
+def test_print_snippet_flag_adds_a_snippet_for_the_top_hit(capsys):
+    code, out, _ = run(["samplepkg", "remove item", "--print", "--snippet"], capsys, None)
+    assert code == 0 and "samplepkg.remove_item" in out and "result = samplepkg.remove_item(" in out
+
+
+def test_limit_caps_the_result_count(capsys):
+    code, out, _ = run(["samplepkg", "item", "--print", "--limit", "1"], capsys, None)
+    assert len([l for l in out.splitlines() if l[:2] == "1."]) == 1 and "2. " not in out
+
+
+def test_empty_query_prints_nothing_and_is_not_an_error(capsys):
+    for q in ("", "   "):
+        code, out, err = run(["samplepkg", q, "--print"], capsys, None)
+        assert code == 0 and out == ""
+
+
+def test_missing_package_fails_clearly_and_leaves_no_index(home, capsys):
+    code, out, err = run(["index", "definitely_not_a_package_xyz"], capsys, None)
+    assert code != 0 and "not installed" in err and dbs(home) == []
+    code, out, err = run(["definitely_not_a_package_xyz", "x", "--print"], capsys, None)
+    assert code != 0 and dbs(home) == []
+
+
+def test_raising_import_fails_clearly_without_partial_index(home, capsys):
+    code, out, err = run(["index", "badimport"], capsys, None)
+    assert code != 0 and "boom at import" in err and dbs(home) == []
+
+
+def test_hanging_import_times_out(home, capsys):
+    code, out, err = run(["index", "hangpkg", "--timeout", "1.5"], capsys, None)
+    assert code != 0 and "timed out" in err and dbs(home) == []
+
+
+def test_lexical_search_works_without_the_model_and_says_so(capsys):
+    code, out, err = run(["samplepkg", "list items", "--print"], capsys, None)
+    assert code == 0 and "samplepkg.list_items" in out
+    assert "semantic search unavailable" in err
+
+
+def test_version_change_reindexes_and_drops_the_stale_index(home, capsys, monkeypatch):
+    versions = iter(["1.0", "1.0", "2.0"])
+    monkeypatch.setattr(cli, "installed_version", lambda *a, **k: next(versions))
+    run(["samplepkg", "item", "--print"], capsys, None)
+    first = dbs(home)
+    run(["samplepkg", "item", "--print"], capsys, None)  # unchanged: reused
+    assert dbs(home) == first
+    run(["samplepkg", "item", "--print"], capsys, None)
+    assert dbs(home) != first and len(dbs(home)) == 1 and "2.0" in dbs(home)[0]
+
+
+def test_without_query_the_tui_is_launched(capsys):
+    seen = {}
+    code, _, _ = run(["samplepkg"], capsys, None, tui=lambda searcher, package, **k: seen.setdefault("pkg", package) and 0)
+    assert seen["pkg"] == "samplepkg" and code == 0
+
+
+def test_bad_arguments_exit_nonzero(capsys):
+    code, _, err = run([], capsys, None)
+    assert code != 0
+
+
+def test_query_without_print_opens_the_tui_prefilled(capsys):
+    seen = {}
+    code, out, _ = run(["samplepkg", "list items"], capsys, None, tui=lambda s, p, **k: seen.update(k) or 0)
+    assert code == 0 and seen["query"] == "list items" and out == ""
