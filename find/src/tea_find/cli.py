@@ -16,6 +16,27 @@ SEMANTIC_NOTE = ("tea find: semantic search unavailable (embedding model not dow
                  "missing); showing lexical results only")
 
 
+def default_python(cwd: Path | None = None) -> str:
+    """The interpreter whose environment holds the package: PYFIND_PYTHON, an activated venv,
+    the nearest project `.venv`, else the interpreter running this tool."""
+    import os
+
+    explicit = os.environ.get("PYFIND_PYTHON")
+    if explicit:
+        return explicit
+    candidates = []
+    active = os.environ.get("VIRTUAL_ENV")
+    if active:
+        candidates.append(Path(active))
+    here = (cwd or Path.cwd()).resolve()
+    candidates += [d / ".venv" for d in (here, *here.parents)]
+    for env in candidates:
+        for rel in ("bin/python", "Scripts/python.exe"):
+            if (env / rel).is_file():
+                return str(env / rel)
+    return sys.executable
+
+
 def ensure_index(package: str, embedder, python: str | None, timeout: float, log=lambda m: None) -> Store:
     """Opens the index for the installed version, (re)building it when missing or stale."""
     base = home()
@@ -84,8 +105,9 @@ def main(argv: list[str] | None = None,
     package = words[1] if indexing else words[0]
     query = " ".join(words[1:]) if not indexing else ""
     embedder = embedder_loader()
+    args.python = args.python or default_python()
     try:
-        store = ensure_index(package, embedder, args.python, args.timeout, log=err if not args.print_ else err)
+        store = ensure_index(package, embedder, args.python, args.timeout, log=err)
     except ExtractError as error:
         err(f"tea find: {error}")
         return 1

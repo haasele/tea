@@ -1,3 +1,4 @@
+import sys
 import hashlib
 
 import numpy as np
@@ -118,3 +119,23 @@ def test_query_without_print_opens_the_tui_prefilled(capsys):
     seen = {}
     code, out, _ = run(["samplepkg", "list items"], capsys, None, tui=lambda s, p, **k: seen.update(k) or 0)
     assert code == 0 and seen["query"] == "list items" and out == ""
+
+
+def test_default_python_prefers_env_then_project_venv(tmp_path, monkeypatch):
+    monkeypatch.delenv("PYFIND_PYTHON", raising=False)
+    monkeypatch.delenv("VIRTUAL_ENV", raising=False)
+    project = tmp_path / "proj"
+    (project / ".venv" / "bin").mkdir(parents=True)
+    venv_python = project / ".venv" / "bin" / "python"
+    venv_python.write_text("")
+    sub = project / "src" / "pkg"
+    sub.mkdir(parents=True)
+    assert cli.default_python(sub) == str(venv_python)          # nearest .venv above the cwd
+    assert cli.default_python(tmp_path) == sys.executable          # none found
+    other = tmp_path / "other" / "bin"
+    other.mkdir(parents=True)
+    (other / "python").write_text("")
+    monkeypatch.setenv("VIRTUAL_ENV", str(tmp_path / "other"))
+    assert cli.default_python(sub) == str(other / "python")        # an activated venv wins
+    monkeypatch.setenv("PYFIND_PYTHON", "/x/python")
+    assert cli.default_python(sub) == "/x/python"

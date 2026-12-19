@@ -119,3 +119,25 @@ def test_entry_text_contains_path_words_signature_and_doc():
 
 def test_fastembed_load_returns_none_when_model_unavailable():
     assert FastEmbedder.try_load("no/such-model-xyz") is None
+
+
+def test_concurrent_first_use_computes_vectors_once_and_stays_available(store):
+    import threading
+    import time
+
+    class SlowEmbedder(HashEmbedder):
+        calls = 0
+
+        def embed(self, texts):
+            type(self).calls += 1
+            time.sleep(0.2)
+            return super().embed(texts)
+
+    s = Searcher(store, SlowEmbedder())
+    threads = [threading.Thread(target=lambda: s.semantic("storage volume")) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert SlowEmbedder.calls == 1 and s.semantic_available
+    assert top(s.semantic("storage volume"))[0] == "docker.volumes.create"

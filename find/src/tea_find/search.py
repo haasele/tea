@@ -1,6 +1,7 @@
 """Two-stage search: lexical (FTS5 + aliases) answers instantly, embeddings re-rank, RRF merges."""
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 
 import numpy as np
@@ -35,6 +36,7 @@ class Searcher:
         self.embedder = embedder
         self._matrix: tuple[list[int], np.ndarray] | None = None
         self._failed = False
+        self._lock = threading.Lock()  # workers may start semantic stages concurrently
 
     # -- availability -------------------------------------------------------------------------
     @property
@@ -42,7 +44,11 @@ class Searcher:
         return self.embedder is not None and not self._failed
 
     def _vectors(self) -> tuple[list[int], np.ndarray] | None:
-        """Loads stored vectors, computing and persisting them on first use."""
+        """Loads stored vectors, computing and persisting them on first use (once, thread-safe)."""
+        with self._lock:
+            return self._load_vectors()
+
+    def _load_vectors(self) -> tuple[list[int], np.ndarray] | None:
         if self._matrix is not None:
             return self._matrix
         if not self.semantic_available:

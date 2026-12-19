@@ -20,7 +20,8 @@ tea find docker "list containers" --print   # top results on stdout, no UI (--li
   package version, rebuilt automatically when the installed version changes. Extraction imports the
   package in a subprocess with a timeout (`--timeout`) and reads the public API with `inspect`.
 - **Which Python?** The package must be importable by the interpreter that runs the extraction:
-  `--python PATH` or `PYFIND_PYTHON` select it (default: the interpreter running `tea-find`).
+  `--python PATH` or `PYFIND_PYTHON` select it. Default: an activated virtualenv, else the nearest
+  `.venv` above the current directory, else the interpreter running `tea-find`.
 - Environment: `PYFIND_HOME`, `PYFIND_MODEL`, `PYFIND_PYTHON`, `TEA_FIND_SOURCE` (where `tea find` gets
   the tool from when `tea-find` is not installed: `uv tool run --from <source> tea-find`).
 
