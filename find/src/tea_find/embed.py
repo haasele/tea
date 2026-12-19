@@ -7,7 +7,9 @@ from typing import Protocol
 import numpy as np
 
 from .model import Entry
-from .store import split_words
+from pathlib import Path
+
+from .store import split_words, tea_home
 
 DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
@@ -19,6 +21,12 @@ class Embedder(Protocol):
     def embed(self, texts: list[str]) -> np.ndarray: ...
 
     def embed_query(self, text: str) -> np.ndarray: ...
+
+
+def embeds_dir() -> Path:
+    """Where the embedding model lives: `<tea home>/embeds` (override: PYFIND_EMBEDS)."""
+    override = os.environ.get("PYFIND_EMBEDS")
+    return Path(override) if override else tea_home() / "embeds"
 
 
 def model_name() -> str:
@@ -48,7 +56,7 @@ class FastEmbedder:
         try:
             from fastembed import TextEmbedding
 
-            return cls(model, TextEmbedding(model_name=model))
+            return cls(model, TextEmbedding(model_name=model, cache_dir=str(embeds_dir())))
         except Exception:
             return None
 

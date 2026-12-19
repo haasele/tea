@@ -22,9 +22,21 @@ CREATE TABLE vectors (id INTEGER PRIMARY KEY, vec BLOB NOT NULL);
 _CAMEL = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 
 
+def tea_home() -> Path:
+    """Root of everything tea keeps for itself: `~/.local/tea` (override: TEA_HOME)."""
+    override = os.environ.get("TEA_HOME")
+    return Path(override) if override else Path.home() / ".local" / "tea"
+
+
 def home() -> Path:
+    """Index directory: `<tea home>/find` (override: PYFIND_HOME)."""
     override = os.environ.get("PYFIND_HOME")
-    return Path(override) if override else Path.home() / ".local" / "share" / "tea-find"
+    return Path(override) if override else tea_home() / "find"
+
+
+def envs_dir() -> Path:
+    """Private environments for packages installed on request: `<tea home>/envs`."""
+    return tea_home() / "envs"
 
 
 def db_path(base: Path, package: str, version: str) -> Path:

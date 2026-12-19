@@ -141,3 +141,15 @@ def test_concurrent_first_use_computes_vectors_once_and_stays_available(store):
         t.join()
     assert SlowEmbedder.calls == 1 and s.semantic_available
     assert top(s.semantic("storage volume"))[0] == "docker.volumes.create"
+
+
+def test_alias_terms_boost_but_do_not_drown_the_literal_query(tmp_path):
+    entries = [
+        Entry("docker.models.Container.top", "method", "(ps_args=None)", "ps ps ps.", []),
+        Entry("docker.models.ContainerCollection.list", "method", "(all=False)", "List containers. Similar to the docker ps command, with many options for filters and limits.", []),
+        Entry("docker.models.Container.diff", "method", "()", "Inspect changes.", []),
+    ]
+    path = db_path(tmp_path, "docker", "9")
+    Store.build(path, "docker", "9", entries)
+    hits = Searcher(Store(path), None).lexical("ps")
+    assert hits[0].entry.path == "docker.models.ContainerCollection.list"

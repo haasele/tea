@@ -139,6 +139,15 @@ def main(argv):
     version_only = "--version" in argv
     real_stdout = sys.stdout
     sys.stdout = sys.stderr  # imports may print; stdout carries the result only
+    if version_only:
+        # Installed-package metadata answers without importing (imports can be slow or hang).
+        try:
+            for dist in importlib.metadata.packages_distributions().get(root) or []:
+                real_stdout.write(MARKER + json.dumps({"version": importlib.metadata.version(dist)}))
+                real_stdout.flush()
+                return 0
+        except Exception:
+            pass
     try:
         top = importlib.import_module(root)
     except ModuleNotFoundError as error:

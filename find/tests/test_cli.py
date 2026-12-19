@@ -139,3 +139,51 @@ def test_default_python_prefers_env_then_project_venv(tmp_path, monkeypatch):
     assert cli.default_python(sub) == str(other / "python")        # an activated venv wins
     monkeypatch.setenv("PYFIND_PYTHON", "/x/python")
     assert cli.default_python(sub) == "/x/python"
+
+
+def test_short_p_flag_means_print(capsys):
+    code, out, _ = run(["samplepkg", "remove item", "-p"], capsys, None)
+    assert code == 0 and "samplepkg.remove_item" in out
+
+
+def test_python_candidates_cover_env_project_private_env_and_self(tmp_path, monkeypatch):
+    monkeypatch.delenv("PYFIND_PYTHON", raising=False)
+    monkeypatch.delenv("VIRTUAL_ENV", raising=False)
+    monkeypatch.setenv("TEA_HOME", str(tmp_path / "tea"))
+    private = tmp_path / "tea" / "envs" / "docker" / "bin"
+    private.mkdir(parents=True)
+    (private / "python").write_text("")
+    found = cli.python_candidates("docker", tmp_path)
+    assert found == [str(private / "python"), sys.executable]
+    assert cli.python_candidates("other", tmp_path) == [sys.executable]
+    monkeypatch.setenv("PYFIND_PYTHON", "/x/python")
+    assert cli.python_candidates("docker", tmp_path) == ["/x/python"]
+
+
+def test_missing_package_can_be_installed_into_a_private_env(home, capsys, monkeypatch):
+    calls = {"probe": [], "install": []}
+
+    def fake_version(package, python=None, timeout=30.0):
+        calls["probe"].append(python)
+        if python == "/missing/python":
+            raise cli.ExtractError(f"package '{package}' is not installed")
+        return "1.0"
+
+    monkeypatch.setattr(cli, "installed_version", fake_version)
+    monkeypatch.setattr(cli, "python_candidates", lambda package, cwd=None: ["/missing/python"])
+    monkeypatch.setattr(cli, "private_env_python", lambda package: sys.executable)
+    code = cli.main(["index", "samplepkg", "--install"], embedder_loader=lambda: None,
+                    installer=lambda package: calls["install"].append(package) or sys.executable)
+    out = capsys.readouterr()
+    assert code == 0 and calls["install"] == ["samplepkg"], out.err
+    assert dbs(home)
+
+
+def test_missing_package_without_consent_fails_with_a_hint(home, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "installed_version",
+                        lambda package, python=None, timeout=30.0: (_ for _ in ()).throw(cli.ExtractError(f"package '{package}' is not installed")))
+    monkeypatch.setattr(cli, "python_candidates", lambda package, cwd=None: ["/missing/python"])
+    code = cli.main(["index", "samplepkg"], embedder_loader=lambda: None, installer=lambda p: pytest.fail("must not install"),
+                    confirm=lambda question: False)
+    err = capsys.readouterr().err
+    assert code != 0 and "not installed" in err and "--install" in err and dbs(home) == []

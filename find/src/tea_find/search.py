@@ -67,8 +67,18 @@ class Searcher:
 
     # -- stages -------------------------------------------------------------------------------
     def lexical(self, query: str, limit: int = 50) -> list[Hit]:
-        terms = expand_terms(query_terms(query))
-        return [Hit(i, self.store.entry(i), score) for i, score in self.store.lexical(terms, limit)]
+        """FTS5 over the literal terms, fused with the alias-expanded query: aliases boost entries
+        that also match the literal words instead of drowning them."""
+        literal = query_terms(query)
+        expanded = expand_terms(literal)
+        first = self.store.lexical(literal, limit)
+        if expanded == literal:
+            ranked = [i for i, _ in first]
+        else:
+            # Expanded first: on equal fused score the entry matching more (aliased) terms wins.
+            ranked = rrf([[i for i, _ in self.store.lexical(expanded, limit)], [i for i, _ in first]])
+        scores = {i: 1.0 / (RRF_K + rank) for rank, i in enumerate(ranked, start=1)}
+        return [Hit(i, self.store.entry(i), scores[i]) for i in ranked[:limit]]
 
     def semantic(self, query: str, limit: int = 50) -> list[Hit]:
         if not query_terms(query) or not self.semantic_available:

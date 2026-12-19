@@ -16,7 +16,7 @@ tea find docker "list containers" --print   # top results on stdout, no UI (--li
   still works and the UI says that semantic search is unavailable.
 - **Two stages.** SQLite FTS5 plus an alias table (`ps`→list, `rm`→remove, ...) answers in milliseconds;
   embeddings re-rank afterwards and both rankings are merged by reciprocal rank fusion.
-- **Per package and version.** Indexes live in `~/.local/share/tea-find/` (`PYFIND_HOME`), one file per
+- **Per package and version.** Indexes live in `~/.local/tea/find/` (`<tea home>/find`, `PYFIND_HOME`), one file per
   package version, rebuilt automatically when the installed version changes. Extraction imports the
   package in a subprocess with a timeout (`--timeout`) and reads the public API with `inspect`.
 - **Which Python?** The package must be importable by the interpreter that runs the extraction:
