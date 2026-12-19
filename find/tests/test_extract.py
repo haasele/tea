@@ -75,3 +75,11 @@ def test_import_error_gives_a_clear_error():
 def test_hanging_import_times_out():
     with pytest.raises(ExtractError, match="timed out"):
         extract_package("hangpkg", timeout=1.5)
+
+
+def test_entries_use_the_home_module_not_a_sibling_re_export():
+    paths = set(by_path(extract_package("samplepkg")))
+    assert "samplepkg.zdeep.helper" in paths
+    assert "samplepkg.api.helper" not in paths
+    assert "samplepkg.api.Box" not in paths  # Box is public at the top level as samplepkg.Box
+    assert "samplepkg.Box" in paths

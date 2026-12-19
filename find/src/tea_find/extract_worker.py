@@ -98,6 +98,8 @@ class Collector:
                 continue
             if inspect.ismodule(obj) or id(obj) in self.seen or not owned(obj, self.root):
                 continue
+            if modpath != self.root and self.is_reexport(obj, modpath):
+                continue  # listed once under its home module (or at the package top level)
             path = f"{modpath}.{name}"
             if inspect.isclass(obj):
                 self.seen.add(id(obj))
@@ -111,6 +113,15 @@ class Collector:
             elif callable(obj):
                 self.seen.add(id(obj))
                 self.add(path, "function", obj)
+
+    def is_reexport(self, obj, modpath):
+        """True when `obj` is defined in another public module of the package."""
+        home = getattr(obj, "__module__", None)
+        if not isinstance(home, str) or home == modpath:
+            return False
+        if not (home == self.root or home.startswith(self.root + ".")):
+            return False
+        return all(public(part) for part in home.split("."))
 
     def walk_class(self, cls, clspath):
         for name, member in sorted(vars(cls).items()):
