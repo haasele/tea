@@ -23,6 +23,7 @@
                                  id="dev.haasele.tea.settings" displayName="Tea &amp; Hydro"/>
         <externalAnnotator language="textmate" implementationClass="dev.haasele.tea.TeaExternalAnnotator"/>
         <statusBarWidgetFactory id="dev.haasele.tea.status" implementation="dev.haasele.tea.TeaStatusBarWidgetFactory"/>
+        <completion.contributor language="any" implementationClass="dev.haasele.tea.TeaCompletionContributor"/>
         <notificationGroup id="Tea" displayType="BALLOON"/>
         <textmate.bundleProvider implementation="dev.haasele.tea.TeaTextMateBundleProvider"/>
     </extensions>

@@ -10,6 +10,7 @@ function stub() {
   const vscode = {
     StatusBarAlignment: { Left: 1 }, DiagnosticSeverity: { Error: 0 },
     TreeItemCollapsibleState: { None: 0, Collapsed: 1 }, TaskScope: { Workspace: 2 }, TaskGroup: { Test: 'test', Build: 'build' },
+    CompletionItemKind: { Struct: 22, Value: 12, Property: 10, Module: 9, Text: 0, Function: 3 }, CompletionItem: class {}, MarkdownString: class {},
     EventEmitter: class { constructor() { this.event = () => {}; } fire() {} },
     ThemeIcon: class {}, TreeItem: class {}, CodeLens: class {}, Range: class {}, Diagnostic: class {}, Position: class {},
     TextEdit: { delete() {}, insert() {} }, ShellExecution: class {}, Task: class {},
@@ -18,7 +19,7 @@ function stub() {
       createOutputChannel: noop, createStatusBarItem: () => ({ ...noop(), text: '' }), showWarningMessage: async () => undefined,
       registerTreeDataProvider: noop, onDidChangeActiveTextEditor: noop, activeTextEditor: undefined,
     },
-    languages: { createDiagnosticCollection: () => ({ ...noop(), set() {}, delete() {} }), registerCodeLensProvider: (s) => (calls.providers.push(['lens', s]), noop()), registerDocumentFormattingEditProvider: (s) => (calls.providers.push(['fmt', s]), noop()) },
+    languages: { createDiagnosticCollection: () => ({ ...noop(), set() {}, delete() {} }), registerCodeLensProvider: (s) => (calls.providers.push(['lens', s]), noop()), registerDocumentFormattingEditProvider: (s) => (calls.providers.push(['fmt', s]), noop()), registerCompletionItemProvider: (s) => (calls.providers.push(['complete', s]), noop()) },
     commands: { registerCommand: (id) => (calls.commands.push(id), noop()), executeCommand: async () => undefined },
     tasks: { registerTaskProvider: () => (calls.tasks++, noop()) },
     workspace: {

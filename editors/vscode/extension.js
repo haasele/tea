@@ -7,6 +7,7 @@ const { findProjectRoot, loadProject, layerOf, LAYERS } = require('./src/project
 const { parseDiagnostics, diagnosticRange, codeHref } = require('./src/diagnostics');
 const { teaArgs, commandLine, defaultOutput } = require('./src/commands');
 const { entryToPath } = require('./src/hydroToml');
+const { composableItems, tomlItems } = require('./src/completion');
 
 const SELECTOR = [{ language: 'hydro' }, { language: 'python' }];
 let output;
@@ -487,6 +488,31 @@ async function activate(context) {
   }
   context.subscriptions.push(vscode.languages.registerDocumentFormattingEditProvider({ language: 'hydro' }, new TeaFormatter()));
   context.subscriptions.push(vscode.window.registerTreeDataProvider('tea.layers', tree));
+  const kinds = { struct: vscode.CompletionItemKind.Struct, value: vscode.CompletionItemKind.Value, property: vscode.CompletionItemKind.Property, module: vscode.CompletionItemKind.Module };
+  context.subscriptions.push(vscode.languages.registerCompletionItemProvider([{ language: 'hydro' }, { language: 'python' }], {
+    provideCompletionItems(document, position) {
+      const root = findProjectRoot(document.uri.fsPath);
+      if (!root) return undefined;
+      const prefix = document.lineAt(position.line).text.slice(0, position.character);
+      return composableItems(root, prefix).map((i) => {
+        const item = new vscode.CompletionItem(i.label, vscode.CompletionItemKind.Function);
+        item.detail = i.detail;
+        item.documentation = new vscode.MarkdownString(i.documentation);
+        item.sortText = i.sortText;
+        return item;
+      });
+    },
+  }, '.', ' '));
+  context.subscriptions.push(vscode.languages.registerCompletionItemProvider([{ pattern: '**/hydro.toml' }], {
+    provideCompletionItems(document, position) {
+      return tomlItems(document.getText(), position.line, position.character).map((i) => {
+        const item = new vscode.CompletionItem(i.label, kinds[i.kind] || vscode.CompletionItemKind.Text);
+        item.detail = i.detail;
+        item.insertText = i.insertText;
+        return item;
+      });
+    },
+  }, '[', '=', ' '));
   context.subscriptions.push(vscode.tasks.registerTaskProvider('tea', new TeaTasks()));
 
   context.subscriptions.push(

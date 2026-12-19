@@ -74,3 +74,30 @@ class PureLogicTest {
         assertTrue(TeaDiagnostics.docUrl("HYD0202").contains("DIAGNOSTICS.md"))
     }
 }
+
+class CompletionDataTest {
+    private fun project(): java.io.File {
+        val dir = kotlin.io.path.createTempDirectory("tea-comp").toFile()
+        java.io.File(dir, "composables/network").mkdirs()
+        java.io.File(dir, "composables/greeting.hy").writeText("def greeting(name: str) -> str:\n    return name\n\ndef _hidden():\n    pass\n")
+        java.io.File(dir, "composables/network/reuse_tcp.py").writeText("async def connect(host: str, port: int):\n    pass\n")
+        return dir
+    }
+
+    @Test
+    fun composableAddressesAndShorthand() {
+        val list = TeaCompletionData.scanComposables(project())
+        assertEquals(listOf("greeting.greeting", "network.reuse_tcp.connect"), list.map { it.address })
+        assertEquals("greeting", list[0].short)
+        assertEquals(null, list[1].short)
+    }
+
+    @Test
+    fun tomlItems() {
+        val text = "[project]\nname = \"a\"\n\n[types]\nmode = \n[targets.dev]\n\n"
+        assertTrue(TeaCompletionData.tomlItems(text, 2, 0).any { it.label == "semantics" })
+        assertTrue(TeaCompletionData.tomlItems(text, 4, 7).any { it.label == "\"implied\"" })
+        assertTrue(TeaCompletionData.tomlItems(text, 6, 0).any { it.label == "output" })
+        assertTrue(TeaCompletionData.afterRun("x = run gr"))
+    }
+}
