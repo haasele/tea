@@ -13,14 +13,14 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::io::{self, BufRead, Read, Write};
+use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 use serde_json::{json, Value};
 
 use crate::cli::args::Verbosity;
-use crate::cli::CliResult;
+use crate::cli::{CliError, CliResult};
 
 pub(crate) fn cmd_lsp(_args: &[OsString], _verbosity: Verbosity) -> CliResult {
     let stdin = io::stdin();
@@ -28,8 +28,9 @@ pub(crate) fn cmd_lsp(_args: &[OsString], _verbosity: Verbosity) -> CliResult {
     let mut input = stdin.lock();
     let mut output = stdout.lock();
     let mut server = Server::default();
-    while let Some(message) = read_message(&mut input)? {
-        if server.handle(&message, &mut output)? {
+    let io_error = |error: io::Error| CliError::new(1, format!("tea: lsp: {error}"));
+    while let Some(message) = read_message(&mut input).map_err(io_error)? {
+        if server.handle(&message, &mut output).map_err(io_error)? {
             break;
         }
     }
