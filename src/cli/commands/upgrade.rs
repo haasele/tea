@@ -123,6 +123,20 @@ pub(crate) fn cmd_upgrade(args: &[OsString], verbosity: Verbosity) -> CliResult 
     let target = target_path()?;
     replace(&target, &binary)?;
     drop(directory);
+    // `tea find` is part of tea: when it is installed, the new binary refreshes it to its own version.
+    let mut find_warning = None;
+    if let Some(home) = super::find::tea_home().filter(|home| super::find::installed(home)) {
+        ui.stage(Stage::Installing, "tea find");
+        let refreshed = Command::new(&target).args(["find", "--install"]).output();
+        match refreshed {
+            Ok(output) if output.status.success() => {}
+            Ok(output) => {
+                let text = String::from_utf8_lossy(&output.stderr);
+                find_warning = Some(text.trim().lines().last().unwrap_or("failed").to_string());
+            }
+            Err(error) => find_warning = Some(error.to_string()),
+        }
+    }
     ui.stage(Stage::Installing, "");
     ui.bytes(1, Some(1));
     // Let the cup show full before it is cleared.
@@ -137,6 +151,9 @@ pub(crate) fn cmd_upgrade(args: &[OsString], verbosity: Verbosity) -> CliResult 
     println!("{action} tea {VERSION} -> {}", release.version);
     if let Some(commit) = hydro {
         println!("Hydro commit: {commit}");
+    }
+    if let Some(warning) = find_warning {
+        eprintln!("tea: upgrade: tea find was not refreshed ({warning}); it is refreshed on its next use");
     }
     Ok(ExitCode::SUCCESS)
 }

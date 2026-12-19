@@ -32,6 +32,7 @@ const COMMANDS: &[&str] = &[
     "pytest",
     "fmt",
     "lint",
+    "find",
     "clean",
     "doctor",
     "gc",

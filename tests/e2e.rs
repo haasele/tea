@@ -3701,3 +3701,31 @@ fn check_sum_arg_type() {
         "missing sum argument type diagnostic, got:\n{stderr}"
     );
 }
+
+#[test]
+fn unknown_command_prints_the_error_and_a_hint_not_the_overview() {
+    let (code, stdout, stderr) = run(&["definitely-not-a-command"]);
+    assert_eq!(code, 2, "unknown command is a usage error");
+    assert!(stdout.is_empty(), "usage errors go to stderr:\n{stdout}");
+    assert!(stderr.contains("unknown command 'definitely-not-a-command'"), "{stderr}");
+    assert!(stderr.contains("tea --help"), "missing the pointer to the overview:\n{stderr}");
+    assert!(
+        stderr.lines().count() <= 4,
+        "the full overview must not be printed:\n{stderr}"
+    );
+}
+
+#[test]
+fn unsupported_option_prints_the_error_and_a_hint_not_the_overview() {
+    let (code, _stdout, stderr) = run(&["init", "--bogus"]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("unsupported option '--bogus'"), "{stderr}");
+    assert!(stderr.lines().count() <= 4, "{stderr}");
+}
+
+#[test]
+fn the_overview_lists_find() {
+    let (code, _stdout, stderr) = run(&[]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("find") && stderr.contains("search the API"), "{stderr}");
+}

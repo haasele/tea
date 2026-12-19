@@ -704,6 +704,41 @@ const CMD_INSTALL: Command = Command {
     ],
 };
 
+const CMD_FIND: Command = Command {
+    name: "find",
+    summary: "search the API of an installed Python package",
+    usage: "tea find `<package>` [`<query>`] [-p|--print] [options]",
+    about: "Find functions of an installed Python package from a plain-language query, with a parameter table and a copyable snippet. Local and offline.",
+    options: &[
+        OptionRow {
+            flags: "-p, --print",
+            description: "print the top results instead of opening the interactive UI",
+        },
+        OptionRow {
+            flags: "--limit <N>",
+            description: "with --print: number of results (default 10)",
+        },
+        OptionRow {
+            flags: "--snippet",
+            description: "with --print: also print a snippet for the top result",
+        },
+        OptionRow {
+            flags: "--install",
+            description: "install a package that is not found into a private environment",
+        },
+        OptionRow {
+            flags: "--python <PATH>",
+            description: "interpreter that has the package (default: active or project .venv)",
+        },
+        OPT_HELP,
+    ],
+    notes: &[
+        "`tea find index <package>` builds the index up front; otherwise it is built on first use and rebuilt when the installed version changes.",
+        "tea manages the tool itself under `~/.local/tea` (`TEA_HOME`): the first use installs it with `uv`, `tea upgrade` refreshes it. Indexes live in `find/`, the embedding model in `embeds/`, private package environments in `envs/`.",
+        "Without the embedding model (not downloaded yet, no network) the lexical search still works and the UI says so.",
+    ],
+};
+
 const CMD_UPGRADE: Command = Command {
     name: "upgrade",
     summary: "upgrade the tea binary itself",
@@ -830,6 +865,11 @@ const GROUPS: &[Group] = &[
     Group {
         title: "Test & quality",
         commands: &[&CMD_TEST, &CMD_PYTEST, &CMD_FMT, &CMD_LINT],
+        note: None,
+    },
+    Group {
+        title: "Explore",
+        commands: &[&CMD_FIND],
         note: None,
     },
     Group {

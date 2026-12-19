@@ -22,7 +22,7 @@ use diag::ColorMode;
 ///
 /// `message` is `None` when the command already printed its output (for
 /// example a list of frontend diagnostics or the C compiler's stderr).
-/// `usage` requests the overview appended below the message.
+/// `usage` marks a usage error: styled, with a pointer to `tea --help`.
 #[derive(Debug)]
 pub(crate) struct CliError {
     pub(crate) code: u8,
@@ -66,13 +66,19 @@ impl CliError {
         }
     }
 
-    /// Append the overview to a usage error, styled for stderr.
+    /// Style a usage error and point at the help instead of printing the whole overview.
     pub(crate) fn with_usage(mut self, color: ColorMode) -> CliError {
         if self.usage {
             if let Some(message) = self.message.take() {
-                let overview =
-                    help::render_overview(color.use_color_on_stderr(), help::terminal_width());
-                self.message = Some(format!("{}\n\n{}", message, overview.trim_end()));
+                let colored = color.use_color_on_stderr();
+                let message = if colored {
+                    format!("\x1b[1;31m{message}\x1b[0m")
+                } else {
+                    message
+                };
+                self.message = Some(format!(
+                    "{message}\n\nRun `tea --help` (or `tea -h`) for the overview, `tea <command> --help` for a command."
+                ));
             }
         }
         self
