@@ -87,13 +87,13 @@ fn init_scaffold_is_accepted_by_check_and_runs_with_infuse() {
     let (code, stdout, stderr) = run_in(dir.path(), &["init", "--use-hydro-semantics", "demo"]);
     assert_eq!(code, 0, "init failed:\n{stdout}\n{stderr}");
     assert!(
-        stdout.contains("composables/greeting.py") || stdout.contains("composables\\greeting.py"),
+        stdout.contains("composables/greeting.hy") || stdout.contains("composables\\greeting.hy"),
         "init must print created files:\n{stdout}"
     );
     assert!(dir.path().join("demo/hydro.toml").is_file());
-    assert!(dir.path().join("demo/executors/main.py").is_file());
+    assert!(dir.path().join("demo/executors/main.hy").is_file());
 
-    let entry = dir.path().join("demo/executors/main.py");
+    let entry = dir.path().join("demo/executors/main.hy");
     let entry = entry.to_str().expect("UTF-8 path");
     let (code, _stdout, stderr) = run_in(dir.path(), &["check", "--use-hydro-semantics", entry]);
     assert_eq!(code, 0, "check failed:\n{stderr}");
@@ -110,7 +110,7 @@ fn init_refuses_to_overwrite_existing_files() {
         run_in(dir.path(), &["init", "--use-hydro-semantics", "demo"]).0,
         0
     );
-    let entry = dir.path().join("demo/executors/main.py");
+    let entry = dir.path().join("demo/executors/main.hy");
     let before = std::fs::read_to_string(&entry).expect("read entry");
 
     let (code, _stdout, stderr) = run_in(dir.path(), &["init", "--use-hydro-semantics", "demo"]);
@@ -133,7 +133,7 @@ fn layer_violation_reports_file_line_and_exit_code() {
         run_in(dir.path(), &["init", "--use-hydro-semantics", "demo"]).0,
         0
     );
-    let entry = dir.path().join("demo/executors/main.py");
+    let entry = dir.path().join("demo/executors/main.hy");
     std::fs::write(
         &entry,
         "def wrong_layer():\n    return 1\n\nprint(wrong_layer())\n",
@@ -185,7 +185,7 @@ fn hydro_toml_activates_the_mode_without_the_flag() {
         run_in(dir.path(), &["init", "--use-hydro-semantics", "demo"]).0,
         0
     );
-    let entry = dir.path().join("demo/executors/main.py");
+    let entry = dir.path().join("demo/executors/main.hy");
     let (code, stdout, stderr) =
         run_in(dir.path(), &["infuse", entry.to_str().expect("UTF-8 path")]);
     assert_eq!(code, 0, "hydro.toml activation failed:\n{stderr}");
@@ -535,4 +535,28 @@ fn brew_target_builds_to_its_output() {
     let (code, _out, err) = run_in(&project, &["brew", "release"]);
     assert_eq!(code, 0, "brew failed:\n{err}");
     assert!(project.join("dist/app").is_file());
+}
+
+#[test]
+fn hy_scaffold_runs_from_a_relative_path_and_fmt_normalises_run() {
+    let dir = TestDir::new("hy-relative");
+    assert_eq!(run_in(dir.path(), &["init", "--use-hydro-semantics", "demo"]).0, 0);
+    let project = dir.path().join("demo");
+    assert!(project.join("composables/greeting.hy").is_file());
+    assert!(!project.join("composables/greeting.py").exists(), "the scaffold must use .hy");
+
+    let (code, stdout, stderr) = run_in(&project, &["infuse", "executors/main.hy"]);
+    assert_eq!(code, 0, "relative infuse failed:\n{stderr}");
+    assert_eq!(stdout, "Hello, Hydro!\n");
+
+    let entry = project.join("executors/main.hy");
+    let mut source = std::fs::read_to_string(&entry).expect("read entry");
+    source.push_str("x = run   greeting.greeting(\"a\")  \n");
+    std::fs::write(&entry, source).expect("write entry");
+    let (code, _out, _err) = run_in(&project, &["fmt", "--check", "executors/main.hy"]);
+    assert_eq!(code, 1, "fmt --check must flag the unformatted run");
+    let (code, _out, err) = run_in(&project, &["fmt", "executors/main.hy"]);
+    assert_eq!(code, 0, "fmt failed:\n{err}");
+    let formatted = std::fs::read_to_string(&entry).expect("read entry");
+    assert!(formatted.ends_with("x = run greeting.greeting(\"a\")\n"), "{formatted}");
 }
