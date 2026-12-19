@@ -18,9 +18,6 @@ const GITIGNORE: &str = ".tea/\n__pycache__/\n";
 
 pub(crate) fn cmd_new(args: &[OsString], verbosity: Verbosity) -> CliResult {
     let options = parse_project(args, "new", true, verbosity)?;
-    if options.use_hydro_semantics {
-        return init_hydro(&options);
-    }
     if options.path.exists() {
         if !options.path.is_dir() {
             return Err(CliError::new(
@@ -51,6 +48,9 @@ pub(crate) fn cmd_new(args: &[OsString], verbosity: Verbosity) -> CliResult {
             ),
         )
     })?;
+    if options.use_hydro_semantics {
+        return init_hydro(&options);
+    }
     scaffold(&options.path, options.force, options.verbosity)
 }
 
