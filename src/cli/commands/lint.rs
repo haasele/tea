@@ -8,13 +8,13 @@ use std::fs;
 use std::process::ExitCode;
 
 use super::check_source;
-use super::scan::{collect_files, is_python_file};
+use super::scan::{collect_files, is_source_file};
 use crate::cli::args::{parse_scan, Verbosity};
 use crate::cli::{diag, CliError, CliResult};
 
 pub(crate) fn cmd_lint(args: &[OsString], verbosity: Verbosity) -> CliResult {
     let options = parse_scan(args, "lint", false, false, verbosity)?;
-    let files = collect_files(&options.paths, is_python_file)?;
+    let files = collect_files(&options.paths, is_source_file)?;
 
     let mut collected: Vec<hydro_frontend::Diagnostic> = Vec::new();
     let mut failed_files = 0usize;

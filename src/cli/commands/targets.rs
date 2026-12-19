@@ -68,21 +68,26 @@ fn first_positional(args: &[OsString]) -> Option<usize> {
 }
 
 fn looks_like_path(text: &str) -> bool {
-    text.contains('/') || text.contains('\\') || text.ends_with(".py") || Path::new(text).exists()
+    text.contains('/') || text.contains('\\') || text.ends_with(".py") || text.ends_with(".hy") || Path::new(text).exists()
 }
 
 /// Turns an entry (`executors.main` or a relative `.py` path) into a file.
 fn entry_file(root: &Path, entry: &str) -> Result<PathBuf, CliError> {
-    let candidate = if entry.ends_with(".py") || entry.contains('/') {
+    let candidate = if entry.ends_with(".py") || entry.ends_with(".hy") || entry.contains('/') {
         root.join(entry)
     } else {
         let relative: PathBuf = entry.split('.').collect();
-        let module = root.join(&relative).with_extension("py");
-        if module.is_file() {
-            module
-        } else {
-            root.join(&relative).join("__init__.py")
-        }
+        let candidates = [
+            root.join(&relative).with_extension("hy"),
+            root.join(&relative).join("__init__.hy"),
+            root.join(&relative).with_extension("py"),
+            root.join(&relative).join("__init__.py"),
+        ];
+        candidates
+            .iter()
+            .find(|path| path.is_file())
+            .cloned()
+            .unwrap_or_else(|| root.join(&relative).join("__init__.py"))
     };
     if candidate.is_file() {
         Ok(candidate)

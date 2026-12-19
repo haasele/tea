@@ -77,9 +77,13 @@ pub(crate) fn source_stats(entry: &Path, entry_source: &str, program: &Program) 
             continue;
         };
         let relative: PathBuf = name.split('.').collect();
-        let file = root.join(&relative).with_extension("py");
-        let package = root.join(&relative).join("__init__.py");
-        let Some(path) = [file, package].into_iter().find(|path| path.is_file()) else {
+        let candidates = [
+            root.join(&relative).with_extension("hy"),
+            root.join(&relative).join("__init__.hy"),
+            root.join(&relative).with_extension("py"),
+            root.join(&relative).join("__init__.py"),
+        ];
+        let Some(path) = candidates.into_iter().find(|path| path.is_file()) else {
             continue;
         };
         let Ok(contents) = fs::read(&path) else {

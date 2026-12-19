@@ -100,10 +100,16 @@ fn walk(
 
 /// Whether `name` looks like a test module: `test_*.py` or `*_test.py`.
 pub(crate) fn is_test_file(name: &str) -> bool {
-    name.ends_with(".py") && (name.starts_with("test_") || name.ends_with("_test.py"))
+    (name.ends_with(".py") || name.ends_with(".hy"))
+        && (name.starts_with("test_") || name.ends_with("_test.py") || name.ends_with("_test.hy"))
 }
 
 /// Whether `name` is a Python source file.
 pub(crate) fn is_python_file(name: &str) -> bool {
     name.ends_with(".py")
+}
+
+/// Whether `name` is a Python or Hydro Semantics (`.hy`) source file.
+pub(crate) fn is_source_file(name: &str) -> bool {
+    name.ends_with(".py") || name.ends_with(".hy")
 }
