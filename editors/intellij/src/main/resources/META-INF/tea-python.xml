@@ -1,0 +1,6 @@
+<idea-plugin>
+    <!-- Only loaded when the Python plugin is present: tea diagnostics for .py files. -->
+    <extensions defaultExtensionNs="com.intellij">
+        <externalAnnotator language="Python" implementationClass="dev.haasele.tea.TeaExternalAnnotator"/>
+    </extensions>
+</idea-plugin>

@@ -1,0 +1,55 @@
+<idea-plugin>
+    <id>dev.haasele.tea-hydro</id>
+    <name>Tea &amp; Hydro</name>
+    <vendor>haasele</vendor>
+    <description><![CDATA[
+        First-class support for the <b>tea</b> toolchain and <b>Hydro Semantics</b>:
+        <ul>
+          <li>Detects Hydro Semantics projects from <code>hydro.toml</code> (<code>semantics = "hydro"</code>).</li>
+          <li><code>.hy</code> files (used instead of <code>.py</code> inside Hydro Semantics projects) with syntax highlighting including the <code>run</code> keyword.</li>
+          <li>Diagnostics from <code>tea check --json</code> (including the <code>HYD04xx</code> layer rules) for <code>.hy</code> and Python files.</li>
+          <li>Tea menu and tool window actions: run, run <code>hydro.toml</code> target, brew, check, test, pytest, fmt, lint, REPL, sync, doctor.</li>
+          <li>Status-bar widget showing the Hydro mode and layer of the current file.</li>
+        </ul>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>org.jetbrains.plugins.textmate</depends>
+    <depends optional="true" config-file="tea-python.xml">com.intellij.modules.python</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService serviceImplementation="dev.haasele.tea.TeaSettings"/>
+        <applicationConfigurable parentId="tools" instance="dev.haasele.tea.TeaConfigurable"
+                                 id="dev.haasele.tea.settings" displayName="Tea &amp; Hydro"/>
+        <externalAnnotator language="textmate" implementationClass="dev.haasele.tea.TeaExternalAnnotator"/>
+        <statusBarWidgetFactory id="dev.haasele.tea.status" implementation="dev.haasele.tea.TeaStatusBarWidgetFactory"/>
+        <completion.contributor language="any" implementationClass="dev.haasele.tea.TeaCompletionContributor"/>
+        <notificationGroup id="Tea" displayType="BALLOON"/>
+        <textmate.bundleProvider implementation="dev.haasele.tea.TeaTextMateBundleProvider"/>
+    </extensions>
+
+
+    <actions>
+        <group id="Tea.Menu" text="Tea" popup="true" icon="AllIcons.Actions.Execute">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <action id="Tea.Infuse" class="dev.haasele.tea.TeaActions$Infuse" text="Run File with tea (infuse)"/>
+            <action id="Tea.RunTarget" class="dev.haasele.tea.TeaActions$RunTarget" text="Run hydro.toml Target..."/>
+            <action id="Tea.Brew" class="dev.haasele.tea.TeaActions$Brew" text="Build Native Executable (brew)"/>
+            <action id="Tea.Steep" class="dev.haasele.tea.TeaActions$Steep" text="Profile File (steep)"/>
+            <action id="Tea.Check" class="dev.haasele.tea.TeaActions$Check" text="Check File"/>
+            <separator/>
+            <action id="Tea.Test" class="dev.haasele.tea.TeaActions$Test" text="Run Tests"/>
+            <action id="Tea.Pytest" class="dev.haasele.tea.TeaActions$Pytest" text="Run pytest-style Tests"/>
+            <action id="Tea.Fmt" class="dev.haasele.tea.TeaActions$Fmt" text="Format Project"/>
+            <action id="Tea.Lint" class="dev.haasele.tea.TeaActions$Lint" text="Lint Project"/>
+            <separator/>
+            <action id="Tea.Sync" class="dev.haasele.tea.TeaActions$Sync" text="Sync Dependencies"/>
+            <action id="Tea.Doctor" class="dev.haasele.tea.TeaActions$Doctor" text="Doctor"/>
+            <action id="Tea.Graph" class="dev.haasele.tea.TeaActions$Graph" text="Show Dependency Graph"/>
+        </group>
+        <action id="Tea.Infuse.Editor" class="dev.haasele.tea.TeaActions$Infuse" text="Run File with tea">
+            <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="RunContextGroup"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt R"/>
+        </action>
+    </actions>
+</idea-plugin>

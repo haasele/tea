@@ -1,0 +1,45 @@
+{
+  "run call": {
+    "prefix": "runc",
+    "body": [
+      "run ${1:namespace.composable}(${2})"
+    ],
+    "description": "Call a composable (Hydro Semantics)"
+  },
+  "run definition": {
+    "prefix": "rundef",
+    "body": [
+      "run ${1:name}():",
+      "\t${0:pass}"
+    ],
+    "description": "Define and execute in one snippet (Hydro Semantics)"
+  },
+  "composable": {
+    "prefix": "composable",
+    "body": [
+      "def ${1:name}(${2}) -> ${3:None}:",
+      "\t\"\"\"${4:Summary.}\"\"\"",
+      "\t${0:pass}"
+    ],
+    "description": "Function for composables/"
+  },
+  "dataclass model": {
+    "prefix": "model",
+    "body": [
+      "from dataclasses import dataclass",
+      "",
+      "",
+      "@dataclass",
+      "class ${1:Name}:",
+      "\t${2:field}: ${3:str}"
+    ],
+    "description": "Dataclass for models/dataclasses/"
+  },
+  "entry point": {
+    "prefix": "entry",
+    "body": [
+      "print(run ${1:greeting}(${2:\"Hydro\"}))"
+    ],
+    "description": "Application entry (executors/main.hy)"
+  }
+}
