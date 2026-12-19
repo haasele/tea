@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tea-find"
+version = "0.1.0"
+description = "Local, offline search over the public API of an installed Python package (tea find)."
+requires-python = ">=3.10"
+dependencies = ["numpy", "fastembed", "textual>=0.86"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-asyncio"]
+
+[project.scripts]
+tea-find = "tea_find.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tea_find"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["src", "tests/fixtures"]
