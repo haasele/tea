@@ -1,0 +1,46 @@
+[
+  {
+    "label": "tea infuse $ZED_RELATIVE_FILE",
+    "command": "tea",
+    "args": ["infuse", "$ZED_FILE"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "tags": ["hydro-main", "hydro-run"],
+    "reveal": "always"
+  },
+  {
+    "label": "tea brew $ZED_RELATIVE_FILE (native)",
+    "command": "tea",
+    "args": ["brew", "$ZED_FILE"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "tea check $ZED_RELATIVE_FILE",
+    "command": "tea",
+    "args": ["check", "$ZED_FILE"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "tea test",
+    "command": "tea",
+    "args": ["test"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "tea lint",
+    "command": "tea",
+    "args": ["lint", "."],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "tea fmt",
+    "command": "tea",
+    "args": ["fmt"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "tea run application (hydro.toml entry)",
+    "command": "tea",
+    "args": ["infuse"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  }
+]

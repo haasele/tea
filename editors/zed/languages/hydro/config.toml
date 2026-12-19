@@ -1,0 +1,19 @@
+name = "Hydro"
+grammar = "python"
+path_suffixes = ["hy"]
+line_comments = ["# "]
+autoclose_before = ";:.,=}])>"
+brackets = [
+  { start = "{", end = "}", close = true, newline = true },
+  { start = "[", end = "]", close = true, newline = true },
+  { start = "(", end = ")", close = true, newline = true },
+  { start = "\"", end = "\"", close = true, newline = false, not_in = ["string", "comment"] },
+  { start = "'", end = "'", close = true, newline = false, not_in = ["string", "comment"] },
+]
+tab_size = 4
+hard_tabs = false
+auto_indent_using_last_non_empty_line = false
+increase_indent_pattern = ":\\s*(#.*)?$"
+decrease_indent_patterns = [
+  { pattern = "^\\s*(elif|else|except|finally|case)\\b.*:", valid_after = ["if", "elif", "try", "except", "for", "while", "match", "case"] },
+]

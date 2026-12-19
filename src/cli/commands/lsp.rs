@@ -19,6 +19,8 @@ use std::process::{Command, ExitCode, Stdio};
 
 use serde_json::{json, Value};
 
+use super::lsp_complete::{composable_items, toml_items};
+
 use crate::cli::args::Verbosity;
 use crate::cli::{CliError, CliResult};
 
@@ -46,6 +48,8 @@ struct Server {
     shutdown_requested: bool,
     /// Files with published diagnostics, so `didClose` can clear them.
     published: HashMap<String, usize>,
+    /// Text of open documents (full sync), used for completion.
+    documents: HashMap<String, String>,
 }
 
 impl Server {
@@ -61,9 +65,10 @@ impl Server {
                     "capabilities": {
                         "textDocumentSync": {
                             "openClose": true,
-                            "change": 0,
+                            "change": 1,
                             "save": { "includeText": false }
-                        }
+                        },
+                        "completionProvider": { "triggerCharacters": [".", " ", "[", "="] }
                     },
                     "serverInfo": { "name": "tea", "version": env!("CARGO_PKG_VERSION") }
                 }),
@@ -73,7 +78,33 @@ impl Server {
                 respond(out, id, Value::Null)?;
             }
             "exit" => return Ok(true),
+            "textDocument/didChange" => {
+                let uri = message.pointer("/params/textDocument/uri").and_then(Value::as_str);
+                let text = message
+                    .pointer("/params/contentChanges")
+                    .and_then(Value::as_array)
+                    .and_then(|changes| changes.last())
+                    .and_then(|change| change.get("text"))
+                    .and_then(Value::as_str);
+                if let (Some(uri), Some(text)) = (uri, text) {
+                    self.documents.insert(uri.to_string(), text.to_string());
+                }
+            }
+            "textDocument/completion" => {
+                let uri = message.pointer("/params/textDocument/uri").and_then(Value::as_str).unwrap_or("");
+                let line = message.pointer("/params/position/line").and_then(Value::as_u64).unwrap_or(0) as usize;
+                let character =
+                    message.pointer("/params/position/character").and_then(Value::as_u64).unwrap_or(0) as usize;
+                let items = self.complete(uri, line, character);
+                respond(out, id, json!({ "isIncomplete": false, "items": items }))?;
+            }
             "textDocument/didOpen" => {
+                if let (Some(uri), Some(text)) = (
+                    message.pointer("/params/textDocument/uri").and_then(Value::as_str),
+                    message.pointer("/params/textDocument/text").and_then(Value::as_str),
+                ) {
+                    self.documents.insert(uri.to_string(), text.to_string());
+                }
                 if let Some(uri) = message.pointer("/params/textDocument/uri").and_then(Value::as_str) {
                     self.check(uri, out)?;
                 }
@@ -85,6 +116,7 @@ impl Server {
             }
             "textDocument/didClose" => {
                 if let Some(uri) = message.pointer("/params/textDocument/uri").and_then(Value::as_str) {
+                    self.documents.remove(uri);
                     if self.published.remove(uri).is_some() {
                         publish(out, uri, Vec::new())?;
                     }
@@ -98,6 +130,22 @@ impl Server {
             }
         }
         Ok(false)
+    }
+
+    fn complete(&self, uri: &str, line: usize, character: usize) -> Vec<Value> {
+        let Some(path) = uri_to_path(uri) else { return Vec::new() };
+        let text = match self.documents.get(uri) {
+            Some(text) => text.clone(),
+            None => std::fs::read_to_string(&path).unwrap_or_default(),
+        };
+        if path.file_name().and_then(|n| n.to_str()) == Some("hydro.toml") {
+            return toml_items(&text, line, character);
+        }
+        if !is_source(&path) {
+            return Vec::new();
+        }
+        let Some(root) = project_root(&path) else { return Vec::new() };
+        composable_items(&root, text.lines().nth(line).unwrap_or(""), character)
     }
 
     fn check(&mut self, uri: &str, out: &mut impl Write) -> io::Result<()> {

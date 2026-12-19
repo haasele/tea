@@ -1,0 +1,29 @@
+{
+  "name": "hydro",
+  "displayName": "Hydro",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "hydro",
+        "aliases": [
+          "Hydro"
+        ],
+        "extensions": [
+          ".hy"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "hydro",
+        "scopeName": "source.hydro",
+        "path": "./syntaxes/hydro.tmLanguage.json"
+      }
+    ]
+  }
+}

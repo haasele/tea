@@ -14,6 +14,7 @@ mod infuse;
 mod install;
 mod lint;
 mod lsp;
+mod lsp_complete;
 mod project;
 mod pytest;
 mod repl;
