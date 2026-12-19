@@ -1345,7 +1345,7 @@ mod tests {
     fn every_command_is_listed_exactly_once() {
         let overview = render_overview(false, 80);
         let commands = overview_commands(&overview);
-        assert_eq!(commands.len(), 26);
+        assert_eq!(commands.len(), 27);
         assert!(!overview.contains("__pytest"));
         assert!(!overview.contains("__spawn"));
     }
