@@ -71,7 +71,7 @@ pub(crate) fn cmd_init(args: &[OsString], verbosity: Verbosity) -> CliResult {
     scaffold(&options.path, options.force, options.verbosity)
 }
 
-/// `tea init/new --use-hydro-semantics`: write the Hydro project layout via
+/// `tea init/new` (default; `--plain` opts out): write the Hydro project layout via
 /// the frontend's `init_project`, which refuses to overwrite existing files.
 fn init_hydro(options: &ProjectOptions) -> CliResult {
     let name = project_name(&options.path);

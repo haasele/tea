@@ -15,6 +15,7 @@
 pub(crate) mod caps;
 pub(crate) mod progress;
 pub(crate) mod render;
+pub(crate) mod steep;
 pub(crate) mod stats;
 
 use std::env;

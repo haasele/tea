@@ -2371,7 +2371,7 @@ fn global_quiet_suppresses_scaffold_status() {
     let project = dir.path().join("project");
     let project_arg = project.to_string_lossy().into_owned();
 
-    let (code, stdout, stderr) = run(&["--quiet", "new", &project_arg]);
+    let (code, stdout, stderr) = run(&["--quiet", "new", "--plain", &project_arg]);
 
     assert_eq!(code, 0, "tea new failed: {stderr}");
     assert!(
@@ -2562,7 +2562,7 @@ fn new_creates_scaffold() {
     let dir = TestDir::new("new-scaffold");
     let project = dir.path().join("demo-project");
     let project_arg = project.to_string_lossy().into_owned();
-    let (code, stdout, stderr) = run(&["new", &project_arg]);
+    let (code, stdout, stderr) = run(&["new", "--plain", &project_arg]);
 
     assert_eq!(code, 0, "tea new failed: {stderr}");
     assert!(
@@ -2612,7 +2612,7 @@ fn new_existing_directory_requires_force() {
         "a refused tea new must not write files"
     );
 
-    let (code, _stdout, stderr) = run(&["new", &project_arg, "--force"]);
+    let (code, _stdout, stderr) = run(&["new", "--plain", &project_arg, "--force"]);
     assert_eq!(code, 0, "tea new --force failed: {stderr}");
     assert!(project.join("main.py").is_file());
     assert_eq!(read_text(&project.join("notes.txt")), "keep\n");
@@ -2621,7 +2621,7 @@ fn new_existing_directory_requires_force() {
 #[test]
 fn init_scaffolds_current_directory() {
     let dir = TestDir::new("init-current");
-    let (code, _stdout, stderr) = run_in(dir.path(), &["init"]);
+    let (code, _stdout, stderr) = run_in(dir.path(), &["init", "--plain"]);
 
     assert_eq!(code, 0, "tea init failed: {stderr}");
     assert!(dir.path().join("main.py").is_file());
@@ -2631,7 +2631,7 @@ fn init_scaffolds_current_directory() {
     // Existing non-empty files are never overwritten without --force.
     let custom = "[project]\nname = \"custom\"\n";
     std::fs::write(dir.path().join("pyproject.toml"), custom).expect("failed to write pyproject");
-    let (code, _stdout, stderr) = run_in(dir.path(), &["init"]);
+    let (code, _stdout, stderr) = run_in(dir.path(), &["init", "--plain"]);
     assert_eq!(code, 1, "a conflicting init must exit with status 1");
     assert!(
         stderr.contains("--force"),
@@ -2639,7 +2639,7 @@ fn init_scaffolds_current_directory() {
     );
     assert_eq!(read_text(&dir.path().join("pyproject.toml")), custom);
 
-    let (code, _stdout, stderr) = run_in(dir.path(), &["init", "--force"]);
+    let (code, _stdout, stderr) = run_in(dir.path(), &["init", "--plain", "--force"]);
     assert_eq!(code, 0, "tea init --force failed: {stderr}");
     assert!(read_text(&dir.path().join("pyproject.toml")).contains("version = \"0.1.0\""));
 }

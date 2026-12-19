@@ -286,43 +286,49 @@ const CMD_CHECK: Command = Command {
 const CMD_NEW: Command = Command {
     name: "new",
     summary: "create a project directory with a minimal scaffold",
-    usage: "tea new `<path>` [--use-hydro-semantics] [--force]",
+    usage: "tea new `<path>` [--plain] [--force]",
     about: "Create a project directory with a minimal scaffold.",
     options: &[
         OptionRow {
             flags: "--force",
             description: "scaffold into an existing directory and overwrite non-empty files",
         },
-        OPT_USE_HYDRO,
+        OptionRow {
+            flags: "--plain",
+            description: "write the minimal Python scaffold instead of Hydro Semantics",
+        },
         OPT_VERBOSE,
         OPT_QUIET,
         OPT_HELP,
     ],
     notes: &[
-        "A scaffold contains `main.py`, `pyproject.toml` and `.gitignore`; without `--force`, existing non-empty files are never overwritten.",
-        "With `--use-hydro-semantics`, the Hydro project layout (`composables/`, `models/`, `executors/`, `connectors/`, `api/` and `hydro.toml`) is written instead; existing files are never overwritten.",
+        "By default the Hydro Semantics layout is written: `composables/`, `models/`, `executors/`, `connectors/`, `api/`, `hydro.toml` and `.hy` sources; existing files are never overwritten.",
+        "With `--plain`, a minimal Python scaffold (`main.py`, `pyproject.toml`, `.gitignore`) is written instead; without `--force`, existing non-empty files are never overwritten.",
     ],
 };
 
 const CMD_INIT: Command = Command {
     name: "init",
     summary: "scaffold a project in a directory",
-    usage: "tea init [`<path>`] [--use-hydro-semantics] [--force]",
+    usage: "tea init [`<path>`] [--plain] [--force]",
     about: "Scaffold a project in a directory.",
     options: &[
         OptionRow {
             flags: "--force",
             description: "overwrite existing non-empty files",
         },
-        OPT_USE_HYDRO,
+        OptionRow {
+            flags: "--plain",
+            description: "write the minimal Python scaffold instead of Hydro Semantics",
+        },
         OPT_VERBOSE,
         OPT_QUIET,
         OPT_HELP,
     ],
     notes: &[
-        "`path` defaults to the current directory, which must already exist unless `--use-hydro-semantics` creates it.",
-        "A scaffold contains `main.py`, `pyproject.toml` and `.gitignore`; without `--force`, existing non-empty files are never overwritten.",
-        "With `--use-hydro-semantics`, the Hydro project layout and `hydro.toml` are written via the frontend's `init_project`; existing files are refused, never overwritten.",
+        "`path` defaults to the current directory.",
+        "By default the Hydro Semantics layout and `hydro.toml` are written via the frontend's `init_project` (`.hy` sources); existing files are refused, never overwritten.",
+        "With `--plain`, a minimal Python scaffold (`main.py`, `pyproject.toml`, `.gitignore`) is written instead; without `--force`, existing non-empty files are never overwritten.",
     ],
 };
 

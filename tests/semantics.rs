@@ -560,3 +560,34 @@ fn hy_scaffold_runs_from_a_relative_path_and_fmt_normalises_run() {
     let formatted = std::fs::read_to_string(&entry).expect("read entry");
     assert!(formatted.ends_with("x = run greeting.greeting(\"a\")\n"), "{formatted}");
 }
+
+#[test]
+fn init_and_new_default_to_the_hydro_semantics_layout() {
+    let dir = TestDir::new("init-default");
+    let (code, _out, err) = run_in(dir.path(), &["init", "demo"]);
+    assert_eq!(code, 0, "init failed:\n{err}");
+    let demo = dir.path().join("demo");
+    for path in [
+        "hydro.toml",
+        "composables/greeting.hy",
+        "executors/main.hy",
+        "models/classes/.gitkeep",
+        "api/.gitkeep",
+        "connectors/.gitkeep",
+        "pyproject.toml",
+    ] {
+        assert!(demo.join(path).exists(), "missing {path}");
+    }
+    assert!(!demo.join("main.py").exists());
+    let toml = std::fs::read_to_string(demo.join("hydro.toml")).expect("hydro.toml");
+    assert!(toml.contains("semantics = \"hydro\""), "{toml}");
+
+    let (code, _out, err) = run_in(dir.path(), &["new", "other"]);
+    assert_eq!(code, 0, "new failed:\n{err}");
+    assert!(dir.path().join("other/executors/main.hy").is_file());
+
+    let (code, _out, err) = run_in(dir.path(), &["new", "--plain", "flat"]);
+    assert_eq!(code, 0, "new --plain failed:\n{err}");
+    assert!(dir.path().join("flat/main.py").is_file());
+    assert!(!dir.path().join("flat/hydro.toml").exists());
+}

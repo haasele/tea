@@ -268,7 +268,7 @@ _tea() {
             return 0
             ;;
         new|init)
-            COMPREPLY=( $(compgen -W "--force --use-hydro-semantics" -- "$cur") )
+            COMPREPLY=( $(compgen -W "--force --plain" -- "$cur") )
             COMPREPLY+=( $(compgen -d -- "$cur") )
             return 0
             ;;
@@ -413,7 +413,7 @@ _tea() {
         new|init)
             _arguments \
                 '--force[overwrite existing non-empty files]' \
-                '--use-hydro-semantics[write the Hydro project layout]' \
+                '--plain[write the minimal Python scaffold instead of Hydro Semantics]' \
                 '*:directory:_files -/'
             return
             ;;
@@ -611,7 +611,7 @@ complete -c tea -n "__fish_seen_subcommand_from completions" -a 'bash zsh fish' 
 complete -c tea -n "__fish_seen_subcommand_from help" -a "$hydro_commands"
 
 complete -c tea -n "__fish_seen_subcommand_from new init" -l force -d 'overwrite existing non-empty files'
-complete -c tea -n "__fish_seen_subcommand_from new init" -l use-hydro-semantics -d 'write the Hydro project layout'
+complete -c tea -n "__fish_seen_subcommand_from new init" -l plain -d 'write the minimal Python scaffold instead of Hydro Semantics'
 complete -c tea -n "__fish_seen_subcommand_from new init" -F
 
 complete -c tea -n "__fish_seen_subcommand_from check infuse gc test lint fmt build brew" -l json -d 'print diagnostics as a JSON array'

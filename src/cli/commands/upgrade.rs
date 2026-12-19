@@ -22,7 +22,10 @@ use std::time::Duration;
 use sha2::{Digest, Sha256};
 
 use crate::cli::args::{parse_upgrade, UpgradeOptions, Verbosity};
+use crate::cli::diag::ColorMode;
 use crate::cli::help::VERSION;
+use crate::cli::ui::caps::Capabilities;
+use crate::cli::ui::steep::{Stage, SteepUi};
 use crate::cli::{CliError, CliResult};
 
 const DEFAULT_API_URL: &str = "https://api.github.com/repos/haasele/tea/releases";
@@ -44,6 +47,12 @@ const MAX_DOWNLOAD_BODY: u64 = 512 * 1024 * 1024;
 
 pub(crate) fn cmd_upgrade(args: &[OsString], verbosity: Verbosity) -> CliResult {
     let options = parse_upgrade(args, verbosity)?;
+    // The teacup animation only runs for a real install on an interactive
+    // stderr; `--check` and `--dry-run` stay plain and instant.
+    let animate = !options.check && !options.dry_run;
+    let caps = Capabilities::detect(ColorMode::Auto, verbosity, !animate);
+    let mut ui = SteepUi::start(&caps);
+    ui.stage(Stage::Looking, "");
     let releases = fetch_releases()?;
     let release = select_release(&releases, &options)?;
 
@@ -90,21 +99,33 @@ pub(crate) fn cmd_upgrade(args: &[OsString], verbosity: Verbosity) -> CliResult 
         return Ok(ExitCode::SUCCESS);
     }
     if !update {
+        ui.finish();
         println!("tea {VERSION} is up to date");
         return Ok(ExitCode::SUCCESS);
     }
 
     let (tarball, checksum) = platform_assets(release)?;
     let agent = http_agent();
-    let archive = download(&agent, &tarball.url)?;
-    let checksum_text = String::from_utf8_lossy(&download(&agent, &checksum.url)?).into_owned();
+    ui.stage(Stage::Fetching, &release.version.to_string());
+    let archive = download(&agent, &tarball.url, &mut |done, total| ui.bytes(done, total))?;
+    let checksum_text =
+        String::from_utf8_lossy(&download(&agent, &checksum.url, &mut |_, _| {})?).into_owned();
+    ui.stage(Stage::Verifying, "sha256");
     verify_checksum(&archive, &checksum_text, &tarball.name)?;
 
+    ui.stage(Stage::Unpacking, "");
     let (directory, binary, hydro) = extract(&archive, &tarball.name)?;
+    ui.stage(Stage::Testing, "--version");
     smoke_test(&binary, &release.version.to_string())?;
+    ui.stage(Stage::Installing, "");
     let target = target_path()?;
     replace(&target, &binary)?;
     drop(directory);
+    ui.stage(Stage::Installing, "");
+    ui.bytes(1, Some(1));
+    // Let the cup show full before it is cleared.
+    std::thread::sleep(std::time::Duration::from_millis(350));
+    ui.finish();
 
     let action = match comparison {
         Ordering::Greater => "Updated",
@@ -442,18 +463,32 @@ fn request_error(action: &str, url: &str, error: ureq::Error) -> CliError {
     }
 }
 
-fn download(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, CliError> {
+fn download(
+    agent: &ureq::Agent,
+    url: &str,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<Vec<u8>, CliError> {
+    use std::io::Read;
     let mut response = agent
         .get(url)
         .header("User-Agent", user_agent())
         .call()
         .map_err(|error| request_error("download", url, error))?;
-    response
-        .body_mut()
-        .with_config()
-        .limit(MAX_DOWNLOAD_BODY)
-        .read_to_vec()
-        .map_err(|error| CliError::new(1, format!("tea: upgrade: cannot read '{url}': {error}")))
+    let total = response.body().content_length();
+    let read_error =
+        |error: &dyn std::fmt::Display| CliError::new(1, format!("tea: upgrade: cannot read '{url}': {error}"));
+    let mut reader = response.body_mut().with_config().limit(MAX_DOWNLOAD_BODY).reader();
+    let mut data = Vec::with_capacity(total.unwrap_or(0).min(MAX_DOWNLOAD_BODY) as usize);
+    let mut chunk = [0u8; 32 * 1024];
+    loop {
+        let read = reader.read(&mut chunk).map_err(|error| read_error(&error))?;
+        if read == 0 {
+            break;
+        }
+        data.extend_from_slice(&chunk[..read]);
+        progress(data.len() as u64, total);
+    }
+    Ok(data)
 }
 
 // ---------------------------------------------------------------------------

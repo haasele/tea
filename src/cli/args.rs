@@ -314,7 +314,9 @@ pub(crate) fn parse_project(
 ) -> Result<ProjectOptions, CliError> {
     let mut path: Option<PathBuf> = None;
     let mut force = false;
-    let mut use_hydro_semantics = false;
+    // Hydro Semantics (with its folder structure and `.hy` sources) is the
+    // default scaffold; `--plain` selects the minimal Python project.
+    let mut use_hydro_semantics = true;
     let mut verbosity = verbosity;
     let mut positional_only = false;
 
@@ -336,6 +338,10 @@ pub(crate) fn parse_project(
                 }
                 "--use-hydro-semantics" => {
                     use_hydro_semantics = true;
+                    continue;
+                }
+                "--plain" => {
+                    use_hydro_semantics = false;
                     continue;
                 }
                 other => {
