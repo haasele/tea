@@ -48,6 +48,13 @@ fn dispatch_parsed(global: GlobalOptions, args: &[OsString]) -> CliResult {
     {
         return cmd_help(&args[..1], global);
     }
+    // Commands that compile or execute a program see the project's `.venv`.
+    if matches!(
+        command.as_ref(),
+        "infuse" | "check" | "repl" | "gc" | "build" | "brew" | "steep" | "test" | "pytest"
+    ) {
+        super::venv::adopt_project_venv(&args[1..]);
+    }
     match command.as_ref() {
         "new" => cmd_new(&args[1..], global.verbosity),
         "init" => cmd_init(&args[1..], global.verbosity),

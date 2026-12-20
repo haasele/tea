@@ -3738,3 +3738,92 @@ fn the_overview_lists_find() {
         "{stderr}"
     );
 }
+
+#[test]
+fn infuse_finds_packages_in_the_project_venv_without_activation() {
+    let root = std::env::temp_dir().join(format!("tea-venv-e2e-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let site = root.join(".venv/lib/python3.14/site-packages");
+    std::fs::create_dir_all(&site).unwrap();
+    std::fs::write(root.join(".venv/pyvenv.cfg"), "home = /usr/bin\n").unwrap();
+    std::fs::write(site.join("venvdemo.py"), "VALUE = 42\n").unwrap();
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::write(
+        root.join("sub/main.hy"),
+        "import venvdemo\nprint(venvdemo.VALUE)\n",
+    )
+    .unwrap();
+    // A program started from an unrelated directory still finds the venv of
+    // the project the program lives in.
+    let output = Command::new(env!("CARGO_BIN_EXE_tea"))
+        .args(["infuse", root.join("sub/main.hy").to_str().unwrap()])
+        .current_dir(std::env::temp_dir())
+        .env_remove("VIRTUAL_ENV")
+        .env_remove("HYDRO_SITE_PACKAGES")
+        .output()
+        .expect("failed to spawn tea binary");
+    let (code, stdout, stderr) = output_parts(output);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "42\n");
+}
+
+#[test]
+fn infuse_prefers_the_try_branch_a_version_guard_selects() {
+    let root = std::env::temp_dir().join(format!("tea-verguard-e2e-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    // The guarded `backports` import does not exist: it is the dead branch.
+    std::fs::write(
+        root.join("main.py"),
+        "import sys\ntry:\n    if sys.version_info >= (3, 14):\n        from compression import zstd\n    else:\n        from backports import zstd\nexcept ImportError:\n    zstd = None\nclass A:\n    X = zstd.ZstdError\nprint(A.X.__name__)\n",
+    )
+    .unwrap();
+    let (code, stdout, stderr) = run_in(&root, &["infuse", "main.py"]);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "ZstdError\n");
+}
+
+#[test]
+fn from_import_of_a_name_a_failed_optional_import_never_bound_is_an_import_error() {
+    let root = std::env::temp_dir().join(format!("tea-optimp-e2e-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("pk/transport")).unwrap();
+    std::fs::write(root.join("pk/__init__.py"), "").unwrap();
+    std::fs::write(
+        root.join("pk/transport/__init__.py"),
+        "try:\n    from .b import B\nexcept ImportError:\n    pass\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("pk/transport/b.py"),
+        "import nosuchmodule_zz\nB = 2\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("main.py"),
+        "try:\n    from pk.transport import B\nexcept ImportError:\n    print('import error')\n",
+    )
+    .unwrap();
+    let (code, stdout, stderr) = run_in(&root, &["infuse", "main.py"]);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "import error\n");
+}
+
+#[test]
+fn regex_backspace_in_a_class_is_not_a_word_boundary() {
+    let root = std::env::temp_dir().join(format!("tea-rebs-e2e-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(
+        root.join("main.py"),
+        "import re\np = re.compile(r'[\\x00-\\x1f\\\\\"\\b\\f\\n\\r\\t]')\nprint(bool(p.search('a\\bb')), bool(p.search('ab')))\n",
+    )
+    .unwrap();
+    let (code, stdout, stderr) = run_in(&root, &["infuse", "main.py"]);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(stdout, "True False\n");
+}

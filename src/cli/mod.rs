@@ -13,6 +13,7 @@ pub(crate) mod diag;
 pub(crate) mod dispatch;
 pub(crate) mod help;
 pub(crate) mod ui;
+pub(crate) mod venv;
 
 use std::process::ExitCode;
 
