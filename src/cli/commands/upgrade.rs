@@ -569,11 +569,11 @@ struct TempDir {
 }
 
 impl TempDir {
-    fn new(prefix: &str) -> io::Result<TempDir> {
+    fn new_in(base: &Path, prefix: &str) -> io::Result<TempDir> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         for _ in 0..32 {
             let serial = COUNTER.fetch_add(1, AtomicOrdering::Relaxed);
-            let path = env::temp_dir().join(format!("{prefix}-{}-{serial}", std::process::id()));
+            let path = base.join(format!("{prefix}-{}-{serial}", std::process::id()));
             match fs::create_dir(&path) {
                 Ok(()) => return Ok(TempDir { path }),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -597,21 +597,61 @@ impl Drop for TempDir {
     }
 }
 
+/// Directories to unpack a release into, best first: next to the running binary
+/// (the same filesystem the final rename needs, and never a small `tmpfs`), then
+/// the system temporary directory.
+fn extraction_bases() -> Vec<PathBuf> {
+    let mut bases = Vec::new();
+    if let Some(dir) = env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+    {
+        bases.push(dir);
+    }
+    bases.push(env::temp_dir());
+    bases
+}
+
 fn extract(archive: &[u8], asset: &str) -> Result<(TempDir, PathBuf, Option<String>), CliError> {
-    let directory = TempDir::new("tea-upgrade").map_err(|error| {
-        CliError::new(
-            1,
-            format!("tea: upgrade: cannot create a temporary directory: {error}"),
-        )
-    })?;
-    let decoder = flate2::read::GzDecoder::new(archive);
-    let mut archive = tar::Archive::new(decoder);
-    archive.unpack(directory.path()).map_err(|error| {
-        CliError::new(
-            1,
-            format!("tea: upgrade: cannot extract '{asset}': {error}"),
-        )
-    })?;
+    extract_into(&extraction_bases(), archive, asset)
+}
+
+fn extract_into(
+    bases: &[PathBuf],
+    archive: &[u8],
+    asset: &str,
+) -> Result<(TempDir, PathBuf, Option<String>), CliError> {
+    let mut last = String::new();
+    let mut directory = None;
+    for base in bases {
+        let candidate = match TempDir::new_in(base, ".tea-upgrade") {
+            Ok(candidate) => candidate,
+            Err(error) => {
+                last = format!(
+                    "cannot create a temporary directory in '{}': {error}",
+                    base.display()
+                );
+                continue;
+            }
+        };
+        let decoder = flate2::read::GzDecoder::new(archive);
+        let mut tar = tar::Archive::new(decoder);
+        match tar.unpack(candidate.path()) {
+            Ok(()) => {
+                directory = Some(candidate);
+                break;
+            }
+            // A full or read-only location: try the next one (the directory is
+            // removed when `candidate` drops).
+            Err(error) => {
+                last = format!(
+                    "cannot extract '{asset}' into '{}': {error}",
+                    base.display()
+                )
+            }
+        }
+    }
+    let directory = directory.ok_or_else(|| CliError::new(1, format!("tea: upgrade: {last}")))?;
 
     let inner = asset
         .strip_suffix(".tar.gz")
@@ -801,6 +841,53 @@ fn io_failure(action: &str, path: &Path, error: io::Error) -> CliError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn release_archive(name: &str) -> Vec<u8> {
+        let encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let mut builder = tar::Builder::new(encoder);
+        let body = b"#!/bin/sh\n";
+        let mut header = tar::Header::new_gnu();
+        header.set_size(body.len() as u64);
+        header.set_mode(0o755);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, format!("{name}/tea"), &body[..])
+            .unwrap();
+        builder.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn extraction_falls_back_when_the_first_location_is_unusable() {
+        let name = "tea-v9.9.9-x86_64-unknown-linux-gnu";
+        let archive = release_archive(name);
+        let base = env::temp_dir().join(format!("tea-extract-test-{}", std::process::id()));
+        fs::create_dir_all(&base).unwrap();
+        let missing = base.join("does-not-exist");
+        let (directory, binary, _) = extract_into(
+            &[missing, base.clone()],
+            &archive,
+            &format!("{name}.tar.gz"),
+        )
+        .unwrap();
+        assert!(binary.is_file(), "{}", binary.display());
+        assert!(binary.starts_with(&base) && directory.path().starts_with(&base));
+        drop(directory);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn extraction_reports_the_last_failure_when_no_location_works() {
+        let archive = release_archive("tea-v9.9.9-x");
+        let missing = env::temp_dir().join("tea-extract-missing/none");
+        let error = extract_into(&[missing], &archive, "tea-v9.9.9-x.tar.gz")
+            .err()
+            .unwrap();
+        assert!(error
+            .message
+            .as_deref()
+            .unwrap_or("")
+            .contains("tea-extract-missing"));
+    }
 
     #[test]
     fn semver_orders_stables_above_their_betas() {
